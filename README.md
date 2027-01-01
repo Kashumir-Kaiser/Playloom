@@ -23,6 +23,8 @@ python3 -m pip install -r .playloom/forge/requirements.txt
 
 [Forge setup and offline install](skills/game-visuals/references/forge.md) · [Rendering checks](skills/game-visuals/references/rendering.md) · [Evidence format](skills/game-visuals/references/evidence.md)
 
+The [runtime checks](skills/game-visuals/references/runtime.md) require matched memory runs and per-frame character movement evidence in 2D, HD-2D, 2.5D and 3D. The bundled memory probe supports single-process Linux renderers. Recollect old evidence before comparing builds.
+
 ## Start a new Codex session
 
 > Use $game-preproduction to plan a cave exploration game. Compare two ways to warn players that their lantern is running low. Stop for approval.

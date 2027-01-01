@@ -2,6 +2,9 @@
 import json
 import subprocess
 import tempfile
+import sys
+from memory_probe import collect
+from memory_gate import revision
 import unittest
 from pathlib import Path
 from unittest.mock import patch
@@ -104,14 +107,29 @@ class Views(unittest.TestCase):
 class Evidence(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
-        cls.video = subprocess.check_output(['ffmpeg','-v','error','-f','lavfi','-i',
-            'testsrc2=size=800x400:rate=30','-frames:v','120','-c:v','mpeg4','-f','matroska','-'])
+        # The same procedural moving bars drive the real video encoder and external RSS probe.
+        cls.program = """import sys
+for i in range(480):
+    x = (i%120)*6
+    row = b'\\x30\\x70\\x80\\xff'*x + b'\\xff\\xcc\\x30\\xff'*80 + b'\\x33\\x44\\x88\\xff'*(720-x)
+    if sys.stdin.buffer.read(1)!=b'+': raise RuntimeError('frame request')
+    sys.stdout.buffer.write(row*400)
+    sys.stdout.buffer.flush()
+if sys.stdin.buffer.read(1)!=b'!': raise RuntimeError('completion')
+"""
+        cls.command = [sys.executable,'-I','-c',cls.program]
+        cls.profile = collect(cls.command,800,400,30)
+        once = [*cls.command[:-1],cls.program.replace('range(480)','range(120)')]
+        raw = subprocess.run(once,input=b'+'*120+b'!',stdout=subprocess.PIPE,check=True).stdout
+        cls.video = subprocess.check_output(['ffmpeg','-v','error','-f','rawvideo','-pix_fmt','rgba',
+            '-s','800x400','-r','30','-i','pipe:0','-c:v','mpeg4','-f','matroska','-'],
+            input=raw)
 
     def setUp(self):
         temp=tempfile.TemporaryDirectory()
         self.addCleanup(temp.cleanup)
         self.root=Path(temp.name)
-        for name in ('video','game','input','profile','asset','model','master'):
+        for name in ('game','input','asset','model','master'):
             (self.root/name).write_text(name)
         (self.root/'video').write_bytes(self.video)
         _, camera = fixture()
@@ -146,11 +164,16 @@ class Evidence(unittest.TestCase):
         self.art['inventory']={k:dict(role=role,sources=[source]) for k,role,source in
                                [('hero','actor','model'),('gate','surface','model'),
                                 ('castle','scenery','asset'),('sky','sky','game')]}
+        self.art['driver']='driver.py'
+        (self.root/'driver.py').write_text(self.program)
+        files = {k:gate.digest(self.root/k) for k in ('game','input','video','driver.py','asset','model')}
+        self.write('profile',dict(self.profile,revision=revision(self.art,files),
+                                  renderer='Python procedural bars', internal=[800,400]))
         self.write('art',self.art)
         self.review=dict(reviewer='two',model='gpt-6-luna',fork_turns='none',status='pass',
                          first_read=dict(light_and_scale='Small figures lit from upper left.',
                                          weakest_join='Stone posts meet river foam below.',mismatches=[]),
-                         observed=dict(spec(),low_poly=False),motion_frames=[0,119],frames=[0,60,119],blockers=[],
+                         observed=dict(spec(),low_poly=False,motion='other'),motion_frames=[0,119],frames=[0,60,119],blockers=[],
                          notes={k:k+' independent synthetic fixture' for k in (*gate.CHECKS,'background','character_scale','animation','foliage_stability','render_treatment')},
                          assets={k:dict(frame=60,fit='pass',appearance=k+' synthetic appearance fixture',
                                         integration=k+' synthetic integration fixture') for k in self.art['inventory']})
@@ -167,7 +190,7 @@ class Evidence(unittest.TestCase):
         self.assertEqual(gate.inspect(self.root,'art')['reviewer'],'two')
 
     def test_reject_unapproved_facets_and_partial_motion_review(self):
-        for change in (dict(observed=dict(spec(),low_poly=True)),dict(motion_frames=[0,60])):
+        for change in (dict(observed=dict(spec(),low_poly=True,motion='other')),dict(motion_frames=[0,60])):
             self.write('review',dict(self.review,**change))
             with self.assertRaises(ValueError):
                 gate.inspect(self.root,'art')
@@ -180,6 +203,72 @@ class Evidence(unittest.TestCase):
         (self.root/'rig.ppm').write_bytes((self.root/'reference.ppm').read_bytes())
         with self.assertRaisesRegex(ValueError,'neutral render'):
             self.freeze()
+
+
+    def reject_profile(self, pattern, **changes):
+        previous = gate.read(self.root/'profile')
+        self.write('profile',dict(previous,**changes))
+        try:
+            with self.assertRaisesRegex(ValueError,pattern):
+                self.freeze()
+        finally:
+            self.write('profile',previous)
+
+    def test_launcher_cannot_exclude_a_renderer(self):
+        program = """import subprocess,sys
+child = subprocess.Popen([sys.executable, '-I','-c','import time;time.sleep(20)'])
+try:
+    while sys.stdin.buffer.read(1)==b'+':
+        sys.stdout.buffer.write(bytes(16*9*4))
+        sys.stdout.buffer.flush()
+finally:
+    child.terminate()
+    child.wait()
+"""
+        with self.assertRaisesRegex(ValueError,'another process'):
+            collect([sys.executable,'-I','-c',program],16,9,30)
+
+    def test_changed_geometry_invalidates_benchmark(self):
+        files = {k:gate.digest(self.root/k) for k in ('game','input','video','driver.py','asset','model')}
+        old=revision(self.art,files)
+        self.assertNotEqual(old,revision(self.art,dict(files,model='0'*64)))
+        self.reject_profile('different runtime',revision=revision(self.art,dict(files,model='0'*64)))
+
+    def test_memory_growth(self):
+        rows = [r[:] for r in self.profile['rows']]
+        for r in rows:
+            r[1] += r[0]*256
+            r[2] += r[0]*256
+        self.reject_profile('unstable memory',rows=rows)
+
+    def test_incomplete_or_different_work(self):
+        rows = [r[:] for r in self.profile['rows']]
+        self.reject_profile('uninterrupted',rows=rows[:-1])
+        self.reject_profile('cadence or size',viewport=[320,180])
+        self.reject_profile('different runtime',revision='c'*64)
+        rows[240][4]=rows[241][4]
+        self.reject_profile('nonrepeatable',rows=rows)
+
+    def test_wrong_clip_and_invalid_measurements(self):
+        self.reject_profile('differs from captured',samples=list(reversed(self.profile['samples'])))
+        rows = [r[:] for r in self.profile['rows']]
+        rows[140][1]=True
+        self.reject_profile('RSS sample',rows=rows)
+
+    def test_incompatible_or_overlapping_comparisons(self):
+        p=gate.inspect(self.root,'art')['memory']
+        next_run=dict(p,start_ns=p['end_ns']+1,end_ns=p['end_ns']+10)
+        gate.memory_gate.compare([p,next_run])
+        with self.assertRaisesRegex(ValueError,'overlapping'):
+            gate.memory_gate.compare([p,p])
+        for change in (dict(host=['other','machine']),dict(fps=60),dict(viewport=[1280,720])):
+            with self.subTest(change=change),self.assertRaisesRegex(ValueError,'must match'):
+                gate.memory_gate.compare([p,dict(next_run,**change)])
+
+    def test_rig_cannot_be_downgraded_in_review(self):
+        self.write('review',dict(self.review,observed=dict(spec(),low_poly=False,motion='biped')))
+        with self.assertRaisesRegex(ValueError,'same rig'):
+            gate.inspect(self.root,'art')
 
     def test_unmapped_assets(self):
         for field in ('asset','game','model'):

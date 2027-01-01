@@ -28,11 +28,12 @@ Copy the registered brief including the computed `style_sha256` into `intent`. K
   "forge":"exports/forge.json",
   "assets":["A/game.js","A/background.png","A/sheet-1.png","A/sheet-2.png","A/sheet-3.png","A/sheet-4.png"],
   "build":"A/game.html","clip":"A/demo.mp4","camera":"A/camera.json",
+  "anatomy":"A/pose.json","driver":"A/bench.cjs",
   "profile":"A/measurements.json","replay":"A/replay.js","review":"A/review.json"
 }
 ```
 
-Complete the example with the [inventory](scene.md#inventory-and-observations) mapping each visible group to its sources. List every runtime source and asset. Never place private keys, credentials or confidential briefs in an evidence bundle. Bind imported frame and map bytes to the matching Forge export. A mesh world requires `geometry_source`. Pure mesh or native vector/UI work with no raster art uses `"raster":false` and `source_credit`. Sprite actors always require Forge. XR also requires `stereo_capture`.
+Follow the [memory and movement checks](runtime.md) for every format. Complete the example with the [inventory](scene.md#inventory-and-observations) mapping each visible group to its sources. List every runtime source and asset. Never place private keys, credentials or confidential briefs in an evidence bundle. Bind imported frame and map bytes to the matching Forge export. A mesh world requires `geometry_source`. Pure mesh or native vector/UI work with no raster art uses `"raster":false` and `source_credit`. Sprite actors always require Forge. XR also requires `stereo_capture`.
 
 For production use `"stage":"production"`, user approval evidence under `message:` or an approved `project:` record and the exact registry artifact as build. Add `--production` to both commands. Attach technical profiling to the QA row. A short integration replay shows static assets and UI in use.
 

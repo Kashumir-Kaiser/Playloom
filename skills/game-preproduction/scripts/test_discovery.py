@@ -22,7 +22,9 @@ class Discovery(unittest.TestCase):
         self.ledger = self.root / 'decisions.json'
         # This suite exercises ordering. Media and independent art receipts have separate suites.
         receipt = patch('visual_gate.art_receipt', side_effect=lambda o,root,b:
-                        dict(reviewer='review-' + o['run_id'], snapshot='fixture', review_sha256='fixture', frames=[0,60,119]))
+                        dict(reviewer='review-' + o['run_id'], snapshot='fixture', review_sha256='fixture', frames=[0,60,119],
+                             memory=dict(host=['test','local'], viewport=[800,400],fps=30,
+                                         start_ns=2*ord(o['id']),end_ns=2*ord(o['id'])+1)))
         receipt.start()
         self.addCleanup(receipt.stop)
         image = self.root/'scene.ppm'

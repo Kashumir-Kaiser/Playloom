@@ -13,6 +13,7 @@ Store the approved image and a JSON file such as `look.json` under the evidence 
 ```json
 {
   "style":"pixel",
+  "spatial":{"motion":"biped"},
   "key":"look.png",
   "key_sha256":"replace with the image digest",
   "design":"A red-cloaked courier crosses a snowy ford to light a bell.",

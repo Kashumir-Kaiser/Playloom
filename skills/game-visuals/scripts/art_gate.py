@@ -6,6 +6,8 @@ import math
 import subprocess
 from pathlib import Path
 
+import anatomy
+import memory_gate
 import backdrop
 import board
 import hd2d
@@ -229,7 +231,8 @@ def inspect(root, name, production=False, prepare=False):
     for key in ('clip','build','camera','replay'):
         bind(art[key])
     if not production:
-        bind(art['profile'])
+        profile = read(bind(art['profile']))
+        bind(art['driver'])
     for key in ('assets','references'):
         need(isinstance(art[key], list) and art[key], 'missing ' + key)
         for item in art[key]:
@@ -281,9 +284,26 @@ def inspect(root, name, production=False, prepare=False):
                 evidence = character.inspect(quality,art,book['spatial'],bind,data,visible,clip,count,viewport)
         except subprocess.SubprocessError as exc:
             raise ValueError('cannot decode spatial evidence') from exc
+    if any(group['role']=='actor' for group in art['inventory'].values()):
+        plan = book['spatial']
+        if plan['motion']=='biped':
+            criteria += ('anatomy',)
+            trace = read(bind(art['anatomy']))
+            need(trace['clip_sha256']==files[art['clip']] and trace['build_sha256']==files[art['build']],
+                 'anatomy trace belongs to different footage or build')
+            evidence.update(anatomy.check(trace, count, data))
+            evidence['contacts'] = anatomy.visible_contacts(trace, viewport, bind)
+        elif spec['format']!='3d':
+            # Mechanical and non-human actors still need tracked motion and a visible action.
+            evidence['action'] = character.motion(read(bind(art['rig_trace'])), plan, data, count)
+    if not production:
+        memory = memory_gate.inspect(profile, local(root,art['clip']), files[art['clip']],
+                                     memory_gate.revision(art,files), count, viewport)
     snapshot = hashlib.sha256(json.dumps(files, sort_keys=True).encode()).hexdigest()
     result = dict(snapshot=snapshot, warnings=warnings, criteria=criteria, author=art['author'],
                   intent=spec, build=art['build'], clip=art['clip'])
+    if not production:
+        result['memory'] = memory
     if evidence:
         result['quality'] = evidence
     if prepare:
@@ -308,8 +328,10 @@ def inspect(root, name, production=False, prepare=False):
     seen = set(review['frames'])
     need(all(type(i) is int for i in seen) and seen <= sampled and len(seen) >= 3 and max(seen) == max(sampled)
          and min(seen) == min(sampled), 'review first, action and outcome samples')
-    if spec['format'] in ('2.5d','3d'):
-        need(review.get('motion_frames')==[0,count-1], 'review the full animation, including stop and recovery')
+    need(review.get('motion_frames')==[0,count-1], 'review the full animation, including stop and recovery')
+    if any(group['role']=='actor' for group in art['inventory'].values()):
+        need(review['observed'].get('motion')==book['spatial']['motion'],
+             'independent observer must identify the same rig')
     if spec['format']=='2.5d':
         need(set(evidence['frames']) <= seen, 'inspect both lighting poses')
     if spec['format']=='3d':

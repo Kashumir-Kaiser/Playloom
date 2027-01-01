@@ -61,9 +61,14 @@ def explicit_low_poly_source(source):
 
 def spatial_lock(spec, book, resolve):
     fmt = spec['format']
+    plan = book.get('spatial')
+    if spec.get('view')!='screen' or plan is not None:
+        need(isinstance(plan,dict) and plan.get('motion') in ('biped','other'),
+             'lock the motion rig for every format')
+        if plan['motion']=='other':
+            need(specific(plan.get('rig')), 'describe the non-biped rig')
     if fmt not in ('2.5d','3d'):
         return
-    plan = book.get('spatial')
     need(isinstance(plan,dict), 'lock the spatial art targets before building')
     key = 'props' if fmt == '2.5d' else 'foliage'
     names = plan[key]

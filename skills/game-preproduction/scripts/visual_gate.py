@@ -126,7 +126,7 @@ def art_receipt(option, root, brief):
         raise ValueError('changed proposed direction')
     if receipt['author'] != option['run_id'].strip() or receipt['clip'] != option['clip']:
         raise ValueError('wrong creator or footage')
-    return {k: receipt[k] for k in ('snapshot','reviewer','review_sha256','frames')}
+    return {k: receipt[k] for k in ('snapshot','reviewer','review_sha256','frames','memory')}
 
 
 def validate(manifest, root, briefs=None):
@@ -152,4 +152,9 @@ def validate(manifest, root, briefs=None):
             option['inspection'] = result
         except art_gate.ERRORS as e:
             issues.append(f'{key}: art blocked: {e}')
+    if not issues:
+        try:
+            art_gate.memory_gate.compare([o['inspection']['memory'] for o in options])
+        except art_gate.ERRORS as e:
+            issues.append(f'incompatible memory runs: {e}')
     return issues
