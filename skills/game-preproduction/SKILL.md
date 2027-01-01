@@ -16,9 +16,9 @@ Keep discovery prototypes isolated. Do not start production, publish, or treat a
 
 ## Visual and interactive comparisons
 
-Read [prototypes](references/prototypes.md). Register every candidate with `options` before building. Use one fresh **Luna 6.0** agent per option, matched scenarios and isolated workspaces. Queue batches as needed. For dimensionality compare distinct geometry (flat 2D, sprites in 3D, modeled 3D as applicable). Recoloring one renderer fails. Compare art and camera separately. Use this process for every visual or interactive choice, even on an otherwise textual step.
+Read [prototypes](references/prototypes.md). Use [$game-visuals](../game-visuals/SKILL.md) for every option. Lock each candidate’s geometry, style, view and projection with `options --brief` before building. Use one fresh **Luna 6.0** agent per option, matched scenarios and isolated workspaces. Queue batches as needed. For dimensionality compare distinct geometry (flat 2D, sprites in 3D, modeled 3D as applicable). Recoloring one renderer fails. Compare art and camera separately. Use this process for every visual or interactive choice, even on an otherwise textual step.
 
-Verify model, comparable behavior and playback manually. Run `present` with the receipts. Only after validation, show **all** labeled 4.0-second runtime clips, playable artifacts when feasible, and separate longer benchmarks with limitations. Then ask the one returned selection question and wait. No text shortlist, substitute model, unresolved missing option, or performance claim from a clip. Record the chosen ID. Preserve choices explicitly supplied without prompting.
+Verify model, comparable behavior, playback and independent art inspection. Reject temporary art or a camera mismatch before asking. Run `present` with the receipts. Only after validation, show **all** labeled 4.0-second runtime clips, playable artifacts when feasible, and separate longer benchmarks with limitations. Then ask the one returned selection question and wait. No text shortlist, substitute model, unresolved missing option, or performance claim from a clip. Record the chosen ID. Preserve choices explicitly supplied without prompting.
 
 ## Plan and handoff
 

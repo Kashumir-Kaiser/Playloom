@@ -1,0 +1,265 @@
+"""Bind a declared view, runtime, art sources and independent inspection to one revision."""
+import argparse
+import hashlib
+import json
+import math
+from pathlib import Path
+
+from forge_bridge import LOCK, digest, read
+
+VIEWS = ('side', 'front', 'top-down', 'oblique', 'isometric', 'first-person',
+         'third-person', 'screen', 'xr')
+LAYOUT = {'2d': ('sprite', 'layers'), '2.5d': ('sprite', 'mesh'), '3d': ('mesh', 'mesh')}
+CHECKS = ('silhouette', 'style', 'perspective', 'occlusion', 'contact', 'motion',
+          'readability', 'finish')
+ERRORS = (KeyError, ValueError, TypeError, AttributeError, OSError, RuntimeError, OverflowError)
+
+
+def need(ok, reason):
+    if not ok:
+        raise ValueError(reason)
+
+
+def text(s, n=1):
+    return isinstance(s, str) and len(s.strip()) >= n and s.strip().lower() not in (
+        'placeholder', 'tbd', 'todo', 'pending', 'unknown', 'none', 'n/a')
+
+
+def number(n):
+    return type(n) in (int, float) and math.isfinite(n)
+
+
+def geometry(value):
+    value = value.strip().lower()
+    return '2.5d' if value in ('hd2d', 'hd-2d', 'hd 2d') else value
+
+
+def intent(spec):
+    fmt, view, proj = spec['format'], spec['view'], spec['projection']
+    need(text(spec['kind']) and text(spec['style']), 'missing option kind or art style')
+    need(fmt in LAYOUT and view in VIEWS, 'unknown geometry or view')
+    need(proj in ('orthographic', 'perspective'), 'unknown projection')
+    if fmt == '2d' or view in ('isometric', 'screen'):
+        need(proj == 'orthographic', 'flat or isometric work requires orthographic projection')
+    if view in ('first-person', 'third-person', 'xr'):
+        need(fmt != '2d' and proj == 'perspective', 'immersive view requires a perspective world')
+    if view == 'screen':
+        need(fmt == '2d', 'screen comparisons use layers')
+    if view == 'xr':
+        need(fmt == '3d', 'XR needs a spatial scene')
+
+
+def briefs(axis, ids, table):
+    need(isinstance(table, dict) and set(table) == set(ids), 'register a brief for every ID')
+    seen = set()
+    for spec in table.values():
+        intent(spec)
+        kind = geometry(spec['kind'])
+        if axis == 'visual_dimension':
+            need(kind == spec['format'], 'kind contradicts geometry')
+        if axis == 'camera':
+            need(kind == spec['view'], 'camera kind must name its view')
+        if axis == 'art_direction':
+            need(kind == spec['style'].strip().lower(), 'kind contradicts art style')
+        need(kind not in seen, 'duplicate visual direction')
+        seen.add(kind)
+    fixed = {'camera': ('format','style'), 'art_direction': ('format','view','projection'),
+             'visual_dimension': ('style',)}
+    for name in fixed.get(axis, ()):
+        need(len({s[name] for s in table.values()}) == 1, 'keep the same ' + name)
+
+
+def camera(spec, data):
+    intent(spec)
+    fmt, view, proj = spec['format'], spec['view'], spec['projection']
+    need((data['format'], data['projection']) == (fmt, proj), 'wrong runtime projection or format')
+    actor, world = LAYOUT[fmt]
+    if fmt == '2d' and data['actor'] in ('vector','ui'):
+        actor = data['actor']
+    need((data['actor'], data['world']) == (actor, world), 'wrong actor or world geometry')
+    if world == 'mesh':
+        faces = data.get('mesh_faces', data.get('geometry', {}).get('staticTriangles'))
+        need(type(faces) is int and faces > 0 and text(data['occlusion'], 15), 'need mesh and depth evidence')
+        if actor == 'mesh':
+            count = data['geometry']['dynamicTriangles']
+            need(type(count) is int and count > 0, 'missing modeled actor')
+    if proj == 'perspective':
+        fov = data.get('vertical_fov_deg', data.get('vertical_fov_degrees'))
+        need(number(fov) and 0 < fov < 180, 'invalid vertical FOV')
+    if view == 'xr':
+        need(data['stereo'] is True and number(data['ipd_m']) and 0 < data['ipd_m'] < .15,
+             'missing stereo evidence')
+    rows = data['samples']
+    need(isinstance(rows, list) and len(rows) >= 3, 'capture start, action and outcome')
+    last = -1
+    for row in rows:
+        need(type(row['frame']) is int and row['frame'] > last, 'unordered frame samples')
+        last = row['frame']
+        for key in ('hero','camera'):
+            vec = row[key]
+            need(isinstance(vec, list) and len(vec) == 3 and all(map(number,vec)), 'invalid ' + key)
+        a, b = row['near_px'], row['far_px']
+        need(number(a) and number(b) and min(a,b) > 0, 'invalid scale probes')
+        need(a > b * 1.02 if proj == 'perspective' else abs(a/b - 1) <= .01,
+             'scale at depth contradicts projection')
+        pitch = row.get('pitch_deg', data.get('pitch_degrees'))
+        if world == 'mesh' or view in ('top-down','isometric','oblique'):
+            need(number(pitch) and abs(pitch) <= 90, 'missing or invalid camera pitch')
+            pitch = abs(pitch)
+            if view == 'top-down':
+                need(pitch >= 75, 'not overhead')
+            if view in ('side', 'front'):
+                need(pitch <= 10, 'not level')
+            if view == 'oblique':
+                need(10 < pitch < 75, 'not oblique')
+            if view == 'isometric':
+                yaw = row.get('yaw_deg', data.get('yaw_degrees'))
+                need(number(yaw) and abs(abs(yaw) % 90 - 45) <= 2 and abs(pitch-35.264) <= 2,
+                     'not true isometric, use oblique for dimetric')
+        if view == 'first-person':
+            need(math.dist(row['camera'], row['hero']) <= .05, 'use the eye socket as first-person origin')
+        if view == 'third-person':
+            need(math.dist(row['camera'], row['hero']) > 0, 'third-person camera coincides with actor')
+    if view != 'screen':
+        need(any(len({tuple(row[key]) for row in rows}) > 1 for key in ('hero','camera')),
+             'missing movement probe')
+
+
+def local(root, name):
+    need(text(name) and not Path(name).is_absolute(), 'need a relative evidence path')
+    path = (root / name).resolve(strict=True)
+    path.relative_to(root.resolve())
+    need(path.is_file() and path.stat().st_size, 'empty or missing evidence ' + name)
+    return path
+
+
+def forge(path, assets, refs, sprite):
+    meta = read(path)
+    need(meta['commit'] == LOCK['commit'] and meta['route'] in ('host_image','existing','api')
+         and text(meta['credit']), 'unverified Forge revision, route or credit')
+    outputs = meta['outputs']
+    for name, sha in outputs.items():
+        need(digest(local(path.parent, name)) == sha, 'changed Forge output ' + name)
+    def report(name):
+        need(name in outputs, 'missing Forge output ' + name)
+        return read(local(path.parent, name))
+    doctor = report('doctor.json')
+    need(doctor['overall'] in ('OK','WARN'), 'Forge preflight failed')
+    if meta['route'] == 'host_image':
+        need('image_gen' in doctor['host']['tools'], 'missing image route declaration')
+    warnings = []
+    if sprite:
+        master = report('master/master.json')
+        pipeline = report('sprite/pipeline-meta.json')
+        qc = report('qc/sheet-qc.json')
+        need(master['route'] == meta['route'] and master['identity_recap']
+             and meta['master_source'] in refs and master['provenance']['source_sha256'] == meta['master_source']
+             and meta['master_source'] in outputs.values(),
+             'missing approved sprite master')
+        frames = meta['frames']
+        need(frames and len(set(frames)) == len(frames) == pipeline['qc_summary']['valid_frame_count']
+             and all(outputs[f] in assets for f in frames), 'runtime frames differ from Forge export')
+        need([outputs[f] for f in frames] == [item['sha256'] for item in qc['inputs']]
+             and pipeline['provenance']['input_sha256'] == meta['sheet_source'],
+             'sprite QC covers a different sheet or frame order')
+        need(pipeline['schema'] == 'generate2dsprite.pipeline_meta.v2'
+             and qc['schema'] == 'generate2dsprite.sheet_qc.v1' and qc['check'] == 'frames'
+             and pipeline['anchor_mode'] == 'feet' and not any(c['status'] == 'fail' for c in qc['checks']),
+             'invalid Forge QA')
+        need(pipeline['qa']['status'] in ('pass','warn') and qc['status'] in ('pass','warn')
+             and not any(pipeline[k] for k in ('empty_frames','output_edge_touch_frames','paste_clamped_frames')),
+             'sprite QA failed or clipped')
+        warnings.extend(master['warnings'])
+        warnings.extend(c['id'] for c in qc['checks'] if c['status'] == 'warn')
+        if pipeline['qa']['status'] == 'warn':
+            warnings.append('pipeline')
+    if 'map_source' in meta:
+        d = report('map/conform.json')
+        need(d['schema'] == 'generate2dmap.conform.v1'
+             and d['source']['sha256'] == meta['map_source'] and d['qa']['status'] == 'pass'
+             and d['output']['sha256'] == outputs['map/background.png']
+             and outputs['map/background.png'] in assets, 'map QA failed or wrong background')
+        warnings.extend(d['warnings'])
+    else:
+        need(sprite, 'missing Forge map')
+    return warnings
+
+
+def inspect(root, name, production=False, prepare=False):
+    path = local(root, name)
+    art = read(path)
+    spec = art['intent']
+    need(text(art['author']) and art['author'] == art['author'].strip(), 'missing creator ID')
+    need(art['stage'] == ('production' if production else 'demo'), 'wrong approval stage')
+    need(art['placeholders'] is False, 'placeholder art')
+    approval = art['approval']
+    need(approval['status'] == 'approved' and text(approval['source'], 8), 'master approval missing')
+    if production:
+        need(approval['source'].startswith(('message:', 'project:')) and text(approval['source'].split(':',1)[1]),
+             'require user-approved master or approved project record')
+    files = {name: digest(path)}
+    def bind(key):
+        p = local(root, key)
+        files[key] = digest(p)
+        return p
+    for key in ('clip','build','camera','replay'):
+        bind(art[key])
+    if not production:
+        bind(art['profile'])
+    for key in ('assets','references'):
+        need(isinstance(art[key], list) and art[key], 'missing ' + key)
+        for item in art[key]:
+            bind(item)
+    refs = {files[x] for x in art['references']}
+    need(set(approval['sha256']) == refs, 'master changed since approval')
+    assets = {files[x] for x in art['assets']}
+    data = read(local(root, art['camera']))
+    camera(spec, data)
+    sprite = data['actor'] == 'sprite'
+    if data['actor'] in ('vector','ui'):
+        need(text(art['source_credit'], 8), 'missing vector/UI provenance')
+    if spec['format'] != '2d':
+        bind(art['geometry_source'])
+        if art.get('raster') is False:
+            need(text(art['source_credit'], 8), 'missing model provenance')
+    if spec['view'] == 'xr':
+        bind(art['stereo_capture'])
+    warnings = []
+    if sprite or art.get('forge') or art.get('raster') is not False:
+        warnings = forge(bind(art['forge']), assets, refs, sprite)
+    snapshot = hashlib.sha256(json.dumps(files, sort_keys=True).encode()).hexdigest()
+    result = dict(snapshot=snapshot, warnings=warnings, criteria=CHECKS, author=art['author'],
+                  intent=spec, build=art['build'], clip=art['clip'])
+    if prepare:
+        return result
+    review_path = local(root, art['review'])
+    review = read(review_path)
+    rid = review['reviewer']
+    need(text(rid) and rid.strip() == rid and rid != art['author'], 'need independent reviewer')
+    need(review['model'] == 'gpt-6-luna' and review['fork_turns'] == 'none', 'need fresh Luna review')
+    need(review['snapshot'] == snapshot, 'art review is stale')
+    need(review['status'] == 'pass' and review['blockers'] == [], 'unresolved art blockers')
+    for key in ('format','projection','view'):
+        need(review['observed'][key] == spec[key], 'observed ' + key + ' contradicts brief')
+    notes = [review['notes'][key] for key in CHECKS]
+    need(all(text(n, 16) for n in notes) and len(set(notes)) == len(notes), 'incomplete visual inspection')
+    need(not warnings or text(review.get('warning_resolution'), 24), 'unresolved Forge warnings')
+    sampled = {row['frame'] for row in data['samples']}
+    seen = set(review['frames'])
+    need(all(type(i) is int for i in seen) and seen <= sampled and len(seen) >= 3 and max(seen) == max(sampled)
+         and min(seen) == min(sampled), 'review first, action and outcome samples')
+    result.update(reviewer=rid, review_sha256=digest(review_path), frames=sorted(seen))
+    return result
+
+
+if __name__ == '__main__':
+    p = argparse.ArgumentParser(description=__doc__)
+    p.add_argument('command', choices=('prepare','check'))
+    p.add_argument('root', type=Path)
+    p.add_argument('art')
+    p.add_argument('--production', action='store_true')
+    args = p.parse_args()
+    try:
+        print(json.dumps(inspect(args.root, args.art, args.production, args.command == 'prepare'), indent=2))
+    except ERRORS as exc:
+        p.error(f'art blocked: {exc}')

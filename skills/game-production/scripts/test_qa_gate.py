@@ -3,10 +3,15 @@ import hashlib
 from pathlib import Path
 import tempfile
 import unittest
+from unittest.mock import patch
 from qa_gate import check
 
 class Gate(unittest.TestCase):
     def setUp(self):
+        self.inspect=patch('qa_gate.art_gate.inspect', side_effect=lambda root,name,production:
+                           dict(author="creator",reviewer="art-"+name,build=name+".bin"))
+        self.inspect.start()
+        self.addCleanup(self.inspect.stop)
         self.t=tempfile.TemporaryDirectory()
         self.root=Path(self.t.name);self.addCleanup(self.t.cleanup)
         for fname in ("catalog.txt","acceptance.txt","technical.txt","isolation.txt","player.txt","capture.txt","parent.txt"):
@@ -17,7 +22,7 @@ class Gate(unittest.TestCase):
             file=name+".bin";(self.root/file).write_bytes(name.encode())
             sha=hashlib.sha256(name.encode()).hexdigest()
             dep_hashes={x:next(y["artifact_sha256"] for y in self.doc["deliverables"] if y["id"]==x) for x in deps}
-            row={"id":name,"kind":kind,"status":"passed","artifact_path":file,"artifact_sha256":sha,
+            row={"id":name,"art":name,"kind":kind,"status":"passed","artifact_path":file,"artifact_sha256":sha,
                  "acceptance_evidence":"acceptance.txt","technical_evidence":"technical.txt","dependencies":deps,
                  "attempts":[{"reviewer_run_id":"fixture-"+name,"actual_model_id":"synthetic-model-fixture",
                               "context_mode":"fresh_no_parent_history","spawn_parameters":{"fork_turns":"none"},"contaminated":False,"artifact_sha256":sha,
@@ -35,6 +40,16 @@ class Gate(unittest.TestCase):
                 self.last(0)['reviewer_run_id']=first
                 self.last(1)['reviewer_run_id']=second
                 self.expect_issue('reused')
+
+    def test_art_required(self):
+        del self.row()["art"]
+        self.expect_issue("visual inspection blocked")
+    def test_blind_cannot_review_art(self):
+        self.last()["reviewer_run_id"]="art-HUD-1"
+        self.expect_issue("roles must be separate")
+    def test_wrong_art(self):
+        self.row()["art"]="different"
+        self.expect_issue("another artifact")
 
     def test_blank_reviewer(self):
         self.last()['reviewer_run_id']='  \t'

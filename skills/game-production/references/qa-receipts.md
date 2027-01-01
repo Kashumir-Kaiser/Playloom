@@ -2,7 +2,9 @@
 
 Copy [qa-registry-template.json](../assets/qa-registry-template.json) into the project's planning/evidence folder. Track every named deliverable at the time it is planned. `expected_deliverables` must match the current feature/asset inventory, including new features, individual independently approved assets, UI and HUD. The parent updates both from the approved work; no deleting expected entries to pass the gate. Dependencies use deliverable IDs. A digest is the SHA-256 of the exact immutable artifact or manifest covering its constituent files; a source revision alone cannot replace it.
 
-Each row:
+Every feature, visual asset, animation, UI or HUD row requires an `art` path to a [production art file](../../game-visuals/references/evidence.md). Use `technical` for work without a visible surface. The creator, independent art reviewer and blind player must be separate. Keep art reports away from blind players.
+
+Each row includes
 - id, kind (feature, asset, animation, ui, hud, technical), required model ID confirmed from actual host catalog for Luna 6.0 (or explicit approved change stored separately).
 - current artifact SHA-256, human/private acceptance evidence, dependency IDs and disposition.
 - technical evidence (fresh actual-run test output), reviewer attempts chronologically (unique reviewer run ID, actual model, explicit no-history spawn parameters, context mode, contamination flag, artifact digest, status, player report file and screenshot/clip/input trace file). Mark the last attempt passed only after parent compared it against private acceptance and reconciled findings. The raw reviewer report is archived unchanged; separate parent reconciliation included.
@@ -16,6 +18,7 @@ If a reviewer cannot use a feature or cannot access the correct runtime, save ob
 ```json
 {
   "id": "HUD-001",
+  "art": "private/HUD-001-art.json",
   "kind": "hud",
   "status": "passed",
   "artifact_path": "builds/HUD-001.zip",

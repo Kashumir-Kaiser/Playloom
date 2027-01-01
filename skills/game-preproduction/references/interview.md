@@ -46,8 +46,10 @@ Use the returned `allowed_values` for network. Map “offline single player” t
 
 ## Demo batches
 
+Prepare the [registered briefs and art files](../../game-visuals/references/evidence.md). The CLI stores each proposed direction before capture. Reopen older comparisons that lack these records.
+
 ```sh
-python3 "$G" options "$L" visual_dimension A B C
+python3 "$G" options "$L" visual_dimension A B C --brief planning/briefs.json
 # Run a separate fresh Luna 6.0 session for each registered ID.
 python3 "$G" present "$L" visual_dimension planning/geometry.json
 # Show all three clips only on success. Wait for a real answer before recording.
@@ -60,14 +62,14 @@ Minimal manifest shape (illustrative placeholders only). Keep the richer runtime
 {
   "axis": "visual_dimension",
   "options": [
-    {"id":"A","kind":"2D","model":"gpt-6-luna","run_id":"first","clip":"a.mp4"},
-    {"id":"B","kind":"2.5D","model":"gpt-6-luna","run_id":"second","clip":"b.mp4"},
-    {"id":"C","kind":"3D","model":"gpt-6-luna","run_id":"third","clip":"c.mp4"}
+    {"id":"A","kind":"2D","model":"gpt-6-luna","run_id":"first","clip":"A/demo.mp4","art":"A/art.json"},
+    {"id":"B","kind":"2.5D","model":"gpt-6-luna","run_id":"second","clip":"B/demo.mp4","art":"B/art.json"},
+    {"id":"C","kind":"3D","model":"gpt-6-luna","run_id":"third","clip":"C/demo.mp4","art":"C/art.json"}
   ]
 }
 ```
 
-Use actual host run IDs. For other axes, kind describes the distinct choice, e.g. hand-drawn or pixel art. For dimensionality use distinct 2D, 2.5D or 3D geometry. HD-2D counts as 2.5D. Isometric projection belongs to camera. Never use minor variations in scene, palette or labels as proof of different geometry. FFprobe and FFmpeg verify video duration, decoding and visible motion. File hashes pin footage. Humans must verify the source, actual model, matching interaction, genuine geometry, separate profiling and delivery to the user. A CLI cannot see chat messages.
+Use actual host run IDs. For other axes, kind describes the distinct choice, e.g. hand-drawn or pixel art. For dimensionality use distinct 2D, 2.5D or 3D geometry. HD-2D counts as 2.5D. Isometric projection belongs to camera. Never use minor variations in scene, palette or labels as proof of different geometry. FFprobe and FFmpeg verify video duration, decoding and visible motion. Hashes bind footage, camera samples, references, source, runtime assets, Forge outputs and independent inspection. Humans must verify the source, actual model, matching interaction, genuine geometry, separate profiling and delivery to the user. A CLI cannot see chat messages.
 
 ## Changes and approval
 

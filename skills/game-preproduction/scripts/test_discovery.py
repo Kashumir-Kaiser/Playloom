@@ -20,10 +20,29 @@ class Discovery(unittest.TestCase):
         self.addCleanup(tmp.cleanup)
         self.root = Path(tmp.name)
         self.ledger = self.root / 'decisions.json'
+        # This suite exercises ordering. Media and independent art receipts have separate suites.
+        receipt = patch('visual_gate.art_receipt', side_effect=lambda o,root,b:
+                        dict(reviewer='review-' + o['run_id'], snapshot='fixture', review_sha256='fixture', frames=[0,60,119]))
+        receipt.start()
+        self.addCleanup(receipt.stop)
         self.cli('init')
 
     def cli(self, operation, *args, blocked=False):
         before = self.ledger.read_bytes() if blocked else None
+        if operation == 'options' and '--brief' not in args:
+            axis, *ids = args
+            specs = {}
+            for i, name in enumerate(ids):
+                fmt = ('2d', '2.5d','3d')[i] if axis == AXIS else '2d'
+                view = ('top-down','side','oblique')[i] if axis == 'camera' else 'side'
+                if self.data()['decisions']['camera'].get('choice') == 'A':
+                    view = 'top-down'
+                style = ('pixel','ink','pastel')[i] if axis == 'art_direction' else 'pixel'
+                kind = {AXIS:fmt,'camera':view,'art_direction':style}.get(axis, name)
+                specs[name] = dict(format=fmt, view=view, style=style, kind=kind, projection='orthographic')
+            path = self.root / 'brief.json'
+            path.write_text(json.dumps(specs))
+            args = (*args, '--brief', str(path))
         argv = ['plan_gate.py', operation, str(self.ledger), *args]
         with patch('sys.argv', argv), redirect_stdout(io.StringIO()) as output:
             code = plan_gate.main()
@@ -85,6 +104,19 @@ class Discovery(unittest.TestCase):
             self.assertEqual(step['decision'], key)
             step = self.cli('record', key, answer, *SOURCE)
         self.assertEqual(step['decision'], 'combat_mode')
+
+    def test_mislabelled_geometry_or_camera_blocks_registration(self):
+        self.concept()
+        path = self.root / 'bad.json'
+        spec = dict(kind='2d',format='2d',style='pixel',projection='orthographic',view='side')
+        path.write_text(json.dumps(dict(A=spec,B=dict(spec,kind='3d'))))
+        self.cli('options', AXIS,'A','B','--brief',str(path),blocked=True)
+        self.cli('options', AXIS,'A','B','C')
+        self.present(AXIS)
+        self.cli('record', AXIS,'2d','--choice','A',*SOURCE)
+        path.write_text(json.dumps(dict(A=dict(spec,kind='pixel',format='3d'),
+                                        B=dict(spec,kind='ink',style='ink',format='3d'))))
+        self.cli('options','art_direction','A','B','--brief',str(path),blocked=True)
 
     def test_stale_media_before_or_after_selection(self):
         self.concept()

@@ -1,0 +1,4 @@
+interface:
+  display_name: "Game Visuals"
+  short_description: "Verify game art, camera geometry and runtime motion"
+  default_prompt: "Use $game-visuals to verify the art and perspective of this playable scene before presenting it."

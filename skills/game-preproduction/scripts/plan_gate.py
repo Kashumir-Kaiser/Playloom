@@ -8,6 +8,7 @@ from tempfile import NamedTemporaryFile
 from urllib.parse import urlparse
 
 import visual_gate
+from visual_gate import art_gate
 from phases import ORDER, PHASES, PROMPTS, VISUAL, prerequisites, validate_order
 
 CATALOG = Path(__file__).resolve().parents[1] / 'assets' / 'decision-catalog.json'
@@ -142,6 +143,11 @@ def check(data, root):
             for item in batch['options']:
                 if not item.get('sha256') or file_hash(root, item['clip']) != item['sha256']:
                     issues.append(f'{key}: missing or changed clip, reopen the comparison')
+                try:
+                    current = visual_gate.art_receipt(item, root, batch['briefs'][item['id']])
+                    require(current == item['inspection'], 'inspection changed')
+                except art_gate.ERRORS as exc:
+                    issues.append(f'{key}: stale or missing art review, reopen comparison ({exc})')
     return issues
 
 
@@ -202,7 +208,7 @@ def next_step(data, root):
         if batch is None:
             return dict(out, action='plan_demos')
         if 'options' not in batch:
-            return dict(out, action='capture_demos', candidates=batch['candidates'])
+            return dict(out, action='capture_demos', candidates=batch['candidates'], briefs=batch.get('briefs'))
         out['options'] = batch['options']
         if delegation:
             return dict(out, action='select_delegated')
@@ -261,19 +267,23 @@ def present(data, root, args, step):
     key = args.key
     require(step['action'] == 'capture_demos', 'register candidates first')
     manifest = json.loads(Path(args.manifest).read_text(encoding='utf-8'))
-    errors = visual_gate.validate(manifest, root)
+    errors = visual_gate.validate(manifest, root, step['briefs'])
     require(not errors, ' | '.join(errors))
     require(manifest['axis'] == key, 'wrong comparison axis')
     options = manifest['options']
     require({o['id'].strip() for o in options} == set(step['candidates']),
             'every planned option must be included')
     batches = [data['comparisons']] + [h.get('comparisons', {}) for h in data['history'] if isinstance(h, dict)]
-    used = {o['run_id'] for group in batches for b in group.values() for o in b.get('options', [])}
+    previous = [o for group in batches for b in group.values() for o in b.get('options', [])]
+    used = {o['run_id'] for o in previous} | {o.get('inspection',{}).get('reviewer') for o in previous}
+    footage = {o.get('sha256') for o in previous}
     for option in options:
         option['id'] = option['id'].strip()
         option['run_id'] = option['run_id'].strip()
-        require(option['run_id'] not in used, 'each comparison needs fresh agents')
+        require(option['run_id'] not in used and option['inspection']['reviewer'] not in used,
+                'each comparison needs fresh agents')
         option['sha256'] = file_hash(root, option['clip'])
+        require(option['sha256'] not in footage, 'reused footage from an earlier comparison')
     data['comparisons'][key]['options'] = options
 
 
@@ -351,7 +361,23 @@ def update(data, root, args):
                 require(step['action'] in ('plan_demos','ask'), 'cannot replace a batch without reopening')
                 require(len(candidates) >= 2 and all(candidates) and len(set(candidates)) == len(candidates),
                         'plan at least two distinct option IDs')
-                data.setdefault('comparisons', {})[key] = dict(candidates=candidates)
+                require(args.brief, 'register proposed views using --brief')
+                specs = json.loads(Path(args.brief).read_text(encoding='utf-8'))
+                art_gate.briefs(key, candidates, specs)
+                locks = {'visual_dimension': ('format',), 'art_direction': ('style',),
+                         'camera': ('view','projection')}
+                # A standalone UI comparison has its own screen-space camera.
+                if key == 'ui_direction' and all(s['view'] == 'screen' for s in specs.values()):
+                    locks = {}
+                for axis, fields in locks.items():
+                    prior = data.get('comparisons', {}).get(axis, {})
+                    chosen = data['decisions'][axis].get('choice')
+                    if chosen and 'briefs' in prior:
+                        for field in fields:
+                            locked = prior['briefs'][chosen][field]
+                            require(all(s[field] == locked for s in specs.values()),
+                                    f'{field} differs from selection')
+                data.setdefault('comparisons', {})[key] = dict(candidates=candidates, briefs=specs)
             elif op == 'present':
                 present(data, root, args, step)
             else:
@@ -397,6 +423,7 @@ def main():
             cmd.add_argument('--why', required=True)
         if op == 'options':
             cmd.add_argument('ids', nargs='+')
+            cmd.add_argument('--brief')
         if op == 'present':
             cmd.add_argument('manifest')
         if op == 'approve':

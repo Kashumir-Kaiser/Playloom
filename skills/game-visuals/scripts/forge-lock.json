@@ -1,0 +1,21 @@
+{
+  "repo": "0x0funky/agent-sprite-forge",
+  "commit": "4333ed90aef9fcf52dd65c2b7b412af1eb721aca",
+  "files": {
+    "LICENSE": "d63ddc781bf0d15753fe0ba22c7cd5828dabb7776465ea4d4939558d4909b0fa",
+    "requirements.txt": "ec7da1b971c07f48ca94c8bda044ca571f6e3e3b57932387701974a477c1dc86",
+    "skills/generate2dmap/SKILL.md": "c7f9433652c8a7dcfaaf32fa0a023975cbef2884da51648cdfc23732c5fe3455",
+    "skills/generate2dmap/scripts/conform_background.py": "3aca2f369f4042360021a9c8d76cfc168f5d1ed8e4e192976f382770e11516d9",
+    "skills/generate2dmap/scripts/forge_core.py": "341014d7541619870861f34babb241c788bbb48ebc945c2ee8235a3ab7dee34a",
+    "skills/generate2dmedia/SKILL.md": "19adbff9ec60d3c698f2a46528fda48877d66ea8b1e3cfbcaa269a3015b5ea6f",
+    "skills/generate2dmedia/scripts/forge_doctor.py": "1c234592bf8b60d09184d927c08b9d079dc8d1e6948d9e120ba25b134ddddeba",
+    "skills/generate2dmedia/scripts/media_config.py": "409d0ede7c7c33d6989b6e6d7154bc89e6bc2e3b4d8a0e8326756b9491d86102",
+    "skills/generate2dsprite/SKILL.md": "d4eda9f118234cba7e4751d0c04dc6adde1eba9d37b48b66d5ff59090d7429a2",
+    "skills/generate2dsprite/scripts/forge_core.py": "341014d7541619870861f34babb241c788bbb48ebc945c2ee8235a3ab7dee34a",
+    "skills/generate2dsprite/scripts/forge_matte.py": "a0ba1f383bf3bb20ab4fa1f31324c1b9d5144fbccf08feb08c06be6b78b34887",
+    "skills/generate2dsprite/scripts/forge_palette.py": "fd62e77ccc2d41c2ad50152d51048f5c9f18a3f94f8064247f5c721821607ebe",
+    "skills/generate2dsprite/scripts/generate2dsprite.py": "51d1d9d8471b113b44c855f585a0071b2b8bc8fee8227cae871966d0b256fca5",
+    "skills/generate2dsprite/scripts/master_still.py": "88c65f2ab4cf15d979c96036c75b1c3dcfbf2bbeacf57ac848e97aae74a37d6d",
+    "skills/generate2dsprite/scripts/sheet_qc.py": "dfcb544580694a57792a29279d45b85ae6d59eb7cbd0b7db828062c475d20049"
+  }
+}

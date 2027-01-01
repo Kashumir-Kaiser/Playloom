@@ -6,7 +6,7 @@ import unittest
 from pathlib import Path
 from unittest.mock import patch
 
-from visual_gate import validate
+from visual_gate import validate_media as validate, validate as complete_gate, _inspect
 
 
 class VisualGate(unittest.TestCase):
@@ -24,6 +24,13 @@ class VisualGate(unittest.TestCase):
 
     def issues(self):
         return validate(self.manifest, self.root)
+
+    @patch('visual_gate._inspect', return_value=None)
+    def test_clip_only_fails_full_gate(self, _):
+        self.assertTrue(complete_gate(self.manifest, self.root))
+        specs = {o['id']: dict(kind=o['kind'], format=f, style='pixel', view='side',
+                 projection='orthographic') for o, f in zip(self.manifest['options'], ('2d','2.5d'))}
+        self.assertIn('art blocked', complete_gate(self.manifest, self.root, specs)[0])
 
     def test_shape(self):
         for value in (None, {}, {'axis': 'camera', 'options': [self.first]}):
@@ -64,6 +71,9 @@ class VisualGate(unittest.TestCase):
         render('A.mp4', 'testsrc2=duration=4', 120)
         render('B.mp4', 'testsrc=duration=4', 120)
         self.assertEqual(self.issues(), [])
+        self.assertIn('within the clip', _inspect(self.root/'A.mp4', [0,60,126]))
+        self.assertIn('within the clip', _inspect(self.root/'A.mp4', [0,2,119]))
+        self.assertIsNone(_inspect(self.root/'A.mp4', [0,60,119]))
         render('B.mp4', 'testsrc=duration=4', 119)
         self.assertIn('4.0 seconds', self.issues()[0])
         render('B.mp4', 'color=blue', 120)

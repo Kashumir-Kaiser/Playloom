@@ -7,6 +7,9 @@ import re
 import sys
 from pathlib import Path
 
+sys.path.insert(0, str(Path(__file__).resolve().parents[2] / 'game-visuals' / 'scripts'))
+import art_gate
+
 KINDS = {"feature", "asset", "animation", "ui", "hud", "technical"}
 SHA = re.compile(r"^[0-9a-f]{64}$")
 
@@ -63,6 +66,8 @@ def check(doc, root):
     for i in sorted(set(expected)-by_id.keys()): bad(i,"missing expected deliverable")
     for i in sorted(by_id.keys()-set(expected)): bad(i,"unregistered deliverable")
     seen_reviewers=set()
+    artists=set()
+    visual_reviewers=set()
     for i,row in by_id.items():
         if row.get("kind") not in KINDS: bad(i,"unknown deliverable kind")
         if row.get("status")!="passed": bad(i,"deliverable not passed")
@@ -76,6 +81,17 @@ def check(doc, root):
             bad(i,"artifact bytes do not match current digest")
         for f in ("acceptance_evidence","technical_evidence"):
             if not safe_file(root,row.get(f)): bad(i,f"{f} absent")
+        if row.get("kind") != "technical":
+            try:
+                receipt=art_gate.inspect(root, row["art"], production=True)
+                if receipt["build"] != row["artifact_path"]:
+                    bad(i,"art inspection covers another artifact")
+                if receipt["reviewer"] in visual_reviewers:
+                    bad(i,"visual reviewer reused")
+                artists.add(receipt["author"])
+                visual_reviewers.add(receipt["reviewer"])
+            except art_gate.ERRORS as exc:
+                bad(i,f"visual inspection blocked ({exc})")
         deps=row.get("dependencies",[])
         dep_expected={}
         if not isinstance(deps,list) or any(not isinstance(x,str) for x in deps) or len(set(deps))!=len(deps):
@@ -118,6 +134,8 @@ def check(doc, root):
         if last.get("observed_real_artifact") is not True: bad(i,"no actual play/asset observation")
         for f in ("isolation_evidence","player_report","observation_evidence","parent_reconciliation"):
             if not safe_file(root,last.get(f)): bad(i,f"{f} absent")
+    if (artists & visual_reviewers) or (seen_reviewers & (artists | visual_reviewers)):
+        bad("registry","creator, visual reviewer and blind player roles must be separate")
     done=set(); visiting=set()
     def visit(i):
         if i in visiting:
