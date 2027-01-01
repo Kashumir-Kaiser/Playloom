@@ -60,7 +60,7 @@
     {
       "id": "visual_dimension",
       "group": "02_presentation",
-      "question": "Choose dimension and visual technique: flat 2D, HD 2D, isometric, sprites in 3D, 2.5D, stylized 3D, realistic 3D or hybrid. Approve reference four-second clip if unresolved.",
+      "question": "Compare applicable rendering approaches. Treat flat 2D, 2.5D, HD-2D and modeled 3D as separate options. Resolve camera independently.",
       "kind": "product",
       "allow_na": false,
       "evidence_required": false

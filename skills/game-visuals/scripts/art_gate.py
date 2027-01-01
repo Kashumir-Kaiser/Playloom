@@ -5,11 +5,13 @@ import json
 import math
 from pathlib import Path
 
+import hd2d
 from forge_bridge import LOCK, digest, read
 
 VIEWS = ('side', 'front', 'top-down', 'oblique', 'isometric', 'first-person',
          'third-person', 'screen', 'xr')
-LAYOUT = {'2d': ('sprite', 'layers'), '2.5d': ('sprite', 'mesh'), '3d': ('mesh', 'mesh')}
+LAYOUT = {'2d': ('sprite', 'layers'), '2.5d': ('sprite', 'mesh'),
+          hd2d.PROFILE: ('sprite', 'mesh'), '3d': ('mesh', 'mesh')}
 CHECKS = ('silhouette', 'style', 'perspective', 'occlusion', 'contact', 'motion',
           'readability', 'finish')
 ERRORS = (KeyError, ValueError, TypeError, AttributeError, OSError, RuntimeError, OverflowError)
@@ -29,15 +31,12 @@ def number(n):
     return type(n) in (int, float) and math.isfinite(n)
 
 
-def geometry(value):
-    value = value.strip().lower()
-    return '2.5d' if value in ('hd2d', 'hd-2d', 'hd 2d') else value
-
-
 def intent(spec):
     fmt, view, proj = spec['format'], spec['view'], spec['projection']
     need(text(spec['kind']) and text(spec['style']), 'missing option kind or art style')
     need(fmt in LAYOUT and view in VIEWS, 'unknown geometry or view')
+    if hd2d.PROFILE in (hd2d.direction(spec['style']), hd2d.direction(spec['kind'])):
+        need(fmt == hd2d.PROFILE, 'HD-2D requires its own rendering profile')
     need(proj in ('orthographic', 'perspective'), 'unknown projection')
     if fmt == '2d' or view in ('isometric', 'screen'):
         need(proj == 'orthographic', 'flat or isometric work requires orthographic projection')
@@ -54,19 +53,21 @@ def briefs(axis, ids, table):
     seen = set()
     for spec in table.values():
         intent(spec)
-        kind = geometry(spec['kind'])
+        kind = hd2d.direction(spec['kind'])
         if axis == 'visual_dimension':
             need(kind == spec['format'], 'kind contradicts geometry')
         if axis == 'camera':
             need(kind == spec['view'], 'camera kind must name its view')
         if axis == 'art_direction':
-            need(kind == spec['style'].strip().lower(), 'kind contradicts art style')
+            need(kind == hd2d.direction(spec['style']), 'kind contradicts art style')
         need(kind not in seen, 'duplicate visual direction')
         seen.add(kind)
     fixed = {'camera': ('format','style'), 'art_direction': ('format','view','projection'),
              'visual_dimension': ('style',)}
     for name in fixed.get(axis, ()):
-        need(len({s[name] for s in table.values()}) == 1, 'keep the same ' + name)
+        values = {s[name] for s in table.values()
+                  if not (axis == 'visual_dimension' and hd2d.direction(s['style']) == hd2d.PROFILE)}
+        need(len(values) <= 1, 'keep the same ' + name)
 
 
 def camera(spec, data):
@@ -91,6 +92,8 @@ def camera(spec, data):
              'missing stereo evidence')
     rows = data['samples']
     need(isinstance(rows, list) and len(rows) >= 3, 'capture start, action and outcome')
+    if fmt == hd2d.PROFILE:
+        hd2d.validate(data.get('hd2d'), rows)
     last = -1
     for row in rows:
         need(type(row['frame']) is int and row['frame'] > last, 'unordered frame samples')
@@ -227,8 +230,14 @@ def inspect(root, name, production=False, prepare=False):
     warnings = []
     if sprite or art.get('forge') or art.get('raster') is not False:
         warnings = forge(bind(art['forge']), assets, refs, sprite)
+    criteria = CHECKS
+    if spec['format'] == hd2d.PROFILE:
+        criteria += hd2d.CRITERIA
+        on, off = bind(art['effects_on']), bind(art['effects_off'])
+        need(files[art['effects_on']] != files[art['effects_off']], 'identical HD-2D frames')
+        hd2d.compare(local(root,art['clip']), on, off, data['hd2d']['frame'])
     snapshot = hashlib.sha256(json.dumps(files, sort_keys=True).encode()).hexdigest()
-    result = dict(snapshot=snapshot, warnings=warnings, criteria=CHECKS, author=art['author'],
+    result = dict(snapshot=snapshot, warnings=warnings, criteria=criteria, author=art['author'],
                   intent=spec, build=art['build'], clip=art['clip'])
     if prepare:
         return result
@@ -241,13 +250,15 @@ def inspect(root, name, production=False, prepare=False):
     need(review['status'] == 'pass' and review['blockers'] == [], 'unresolved art blockers')
     for key in ('format','projection','view'):
         need(review['observed'][key] == spec[key], 'observed ' + key + ' contradicts brief')
-    notes = [review['notes'][key] for key in CHECKS]
+    notes = [review['notes'][key] for key in criteria]
     need(all(text(n, 16) for n in notes) and len(set(notes)) == len(notes), 'incomplete visual inspection')
     need(not warnings or text(review.get('warning_resolution'), 24), 'unresolved Forge warnings')
     sampled = {row['frame'] for row in data['samples']}
     seen = set(review['frames'])
     need(all(type(i) is int for i in seen) and seen <= sampled and len(seen) >= 3 and max(seen) == max(sampled)
          and min(seen) == min(sampled), 'review first, action and outcome samples')
+    if spec['format'] == hd2d.PROFILE:
+        need(data['hd2d']['frame'] in seen, 'review the matched lighting and focus frames')
     result.update(reviewer=rid, review_sha256=digest(review_path), frames=sorted(seen))
     return result
 

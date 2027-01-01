@@ -45,7 +45,7 @@ Per candidate: title; 4s runtime clip; one line describing what differs; represe
 
 | Unresolved dimension | Visual option to show (4.0 seconds per visual option) | Additional evidence needed |
 |---|---|---|
-| Dimensionality | Compare actual flat sprites, sprites in volumetric environments and modeled 3D as applicable. Keep the camera and style comparable. | Verify source geometry and depth behavior |
+| Dimensionality | Compare flat 2D, 2.5D, HD-2D and modeled 3D as applicable. HD-2D needs an independent clip and matched effect frames. Keep the camera and style comparable. | Verify source geometry and depth behavior |
 | Art style | Change visual treatment while holding geometry and viewpoint fixed. | Asset, lighting, memory and readability checks |
 | Camera | Change projection or tracking within the approved geometry and art. | Integrated frame/CPU/GPU/memory/disk; visual QA and asset workflow cost |
 | Game type / combat / control | One representative player input and differing feedback loops | Interactive candidate/feel test; state transition and input delay |

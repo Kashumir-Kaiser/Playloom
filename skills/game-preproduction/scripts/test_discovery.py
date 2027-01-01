@@ -82,6 +82,35 @@ class Discovery(unittest.TestCase):
         with patch('visual_gate._inspect', return_value=None):
             return self.cli('present', key, str(path), blocked=blocked)
 
+    def test_pixel_jrpg_needs_distinct_hd2d_preview(self):
+        self.cli('prefill','idea','pixel rpg japanese streotypical demon king conquest gig',*SOURCE)
+        self.cli('prefill','genre','JRPG',*SOURCE)
+        self.cli('prefill','art_direction','pixel art',*SOURCE)
+        step = self.cli('record','core_loop','Explore and battle',*SOURCE)
+        self.assertEqual(step['include_formats'], ['2.5d','hd-2d'])
+        self.cli('options',AXIS,'A','B','C',blocked=True)
+        path = self.root/'directions.json'
+        dirs = {k:dict(kind=fmt,format=fmt,style='pixel',view='oblique',projection='perspective')
+                for k,fmt in [('B','2.5d'),('D','hd-2d')]}
+        path.write_text(json.dumps(dirs))
+        step = self.cli('options',AXIS,'B','D','--brief',str(path))
+        self.assertEqual(step['action'],'capture_demos')
+        self.assertNotIn('question',step)
+        self.assertNotEqual(step['briefs']['B']['format'],step['briefs']['D']['format'])
+        self.cli('record',AXIS,'HD-2D','--choice','D',*SOURCE,blocked=True)
+
+    def test_honors_explicit_rendering_limits(self):
+        self.cli('prefill','art_direction','Pixel art',*SOURCE)
+        self.concept()
+        path = self.root/'limits.json'
+        path.write_text(json.dumps({k:dict(kind=fmt,format=fmt,style='pixel',view='side',
+                        projection='orthographic') for k,fmt in [('A','2d'),('B','2.5d')]}))
+        args = ('options',AXIS,'A','B','--brief',str(path),'--scope-source')
+        self.cli(*args,'message:',blocked=True)
+        step = self.cli(*args,'message:only compare plain 2D and plain 2.5D')
+        self.assertEqual(step['action'],'capture_demos')
+        self.assertEqual(self.data()['comparisons'][AXIS]['excluded_formats'],['hd-2d'])
+
     def test_old_style_japanese_rpg(self):
         self.concept()
         for key in ('narrative', 'factions_npcs', 'progression', 'engine_runtime', AXIS):

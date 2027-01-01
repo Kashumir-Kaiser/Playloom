@@ -27,7 +27,7 @@ PROMPTS = {
     'idea': 'What is your game about?',
     'genre': 'What kind of game do you want to play?',
     'core_loop': 'What activity should players keep coming back to?',
-    'visual_dimension': 'Which rendering dimension do you prefer?',
+    'visual_dimension': 'Which rendering approach do you prefer?',
     'art_direction': 'Which art style fits the game?',
     'camera': 'Which camera view should we use?',
     'platforms': 'Which platform should the game run on first?',

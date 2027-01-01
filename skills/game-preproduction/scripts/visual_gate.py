@@ -8,6 +8,7 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[2] / 'game-visuals' / 'scripts'))
 import art_gate
+import hd2d
 
 
 def _inspect(path, inspected=None):
@@ -85,12 +86,10 @@ def validate_media(manifest, root, decode=True):
                 continue
             value = value.strip()
             if key == 'kind':
-                value = value.casefold()
+                value = hd2d.direction(value)
                 if axis.strip() == 'visual_dimension':
-                    if value in ('hd2d', 'hd-2d', 'hd 2d'):
-                        value = '2.5d'
-                    if value not in ('2d', '2.5d', '3d'):
-                        issues.append(f'{label}: kind must specify 2D, 2.5D or 3D')
+                    if value not in art_gate.LAYOUT:
+                        issues.append(f'{label}: kind must specify 2D, 2.5D, HD-2D or 3D')
             if value in seen[key]:
                 issues.append(f'{label}: duplicate {key}')
             seen[key].add(value)
@@ -123,7 +122,7 @@ def validate_media(manifest, root, decode=True):
 
 def art_receipt(option, root, brief):
     receipt = art_gate.inspect(root, option['art'])
-    if receipt['intent'] != brief or option['kind'].strip().lower() != brief['kind'].strip().lower():
+    if receipt['intent'] != brief or hd2d.direction(option['kind']) != hd2d.direction(brief['kind']):
         raise ValueError('changed proposed direction')
     if receipt['author'] != option['run_id'].strip() or receipt['clip'] != option['clip']:
         raise ValueError('wrong creator or footage')

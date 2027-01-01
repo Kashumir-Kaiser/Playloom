@@ -2,6 +2,7 @@
 """Order discovery turns and verify structural coverage of the recorded plan."""
 import argparse
 import json
+import re
 from hashlib import sha256
 from pathlib import Path
 from tempfile import NamedTemporaryFile
@@ -173,6 +174,13 @@ def approved(data, root):
     return bool(a.get('sha256')) and file_hash(root, a['plan']) == a['sha256']
 
 
+def pixel_rpg(decisions):
+    brief = ' '.join(str(decisions[k].get('value') or '') for k in
+                     ('idea', 'genre', 'art_direction')).casefold()
+    return bool(re.search(r'\bpixel(?:s|ated|art)?\b', brief)
+                and re.search(r'\b(?:j?rpgs?|role[ -]?playing)\b', brief))
+
+
 def next_step(data, root):
     """Recompute from validated coverage. There is no cursor to advance manually."""
     issues = check(data, root)
@@ -206,6 +214,8 @@ def next_step(data, root):
     batch = data.get('comparisons', {}).get(key)
     if key in VISUAL or batch is not None:
         if batch is None:
+            if key == 'visual_dimension' and pixel_rpg(data['decisions']):
+                out['include_formats'] = ['2.5d', 'hd-2d']
             return dict(out, action='plan_demos')
         if 'options' not in batch:
             return dict(out, action='capture_demos', candidates=batch['candidates'], briefs=batch.get('briefs'))
@@ -364,6 +374,11 @@ def update(data, root, args):
                 require(args.brief, 'register proposed views using --brief')
                 specs = json.loads(Path(args.brief).read_text(encoding='utf-8'))
                 art_gate.briefs(key, candidates, specs)
+                missing = set(step.get('include_formats', [])) - {s['format'] for s in specs.values()}
+                if missing:
+                    source = args.scope_source or ''
+                    require(source.startswith(('message:', 'project:')) and source_ok(source),
+                            'pixel RPG needs separate 2.5D and HD-2D options unless the brief limits the scope')
                 locks = {'visual_dimension': ('format',), 'art_direction': ('style',),
                          'camera': ('view','projection')}
                 # A standalone UI comparison has its own screen-space camera.
@@ -377,7 +392,10 @@ def update(data, root, args):
                             locked = prior['briefs'][chosen][field]
                             require(all(s[field] == locked for s in specs.values()),
                                     f'{field} differs from selection')
-                data.setdefault('comparisons', {})[key] = dict(candidates=candidates, briefs=specs)
+                batch = dict(candidates=candidates, briefs=specs)
+                if missing:
+                    batch.update(scope_source=args.scope_source, excluded_formats=sorted(missing))
+                data.setdefault('comparisons', {})[key] = batch
             elif op == 'present':
                 present(data, root, args, step)
             else:
@@ -424,6 +442,7 @@ def main():
         if op == 'options':
             cmd.add_argument('ids', nargs='+')
             cmd.add_argument('--brief')
+            cmd.add_argument('--scope-source', help='explicit message or project constraint limiting formats')
         if op == 'present':
             cmd.add_argument('manifest')
         if op == 'approve':

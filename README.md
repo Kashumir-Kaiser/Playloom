@@ -29,6 +29,8 @@ python3 -m pip install -r .playloom/forge/requirements.txt
 
 The [discovery runner](skills/game-preproduction/references/interview.md) handles one decision at a time across 17 phases. It checks dimensionality, art and camera separately and reaches platform and hardware before progression or story details.
 
+A pixel RPG comparison includes separate 2.5D and HD-2D demos unless the brief narrows the options. [HD-2D checks](skills/game-visuals/references/rendering.md#hd-2d) cover pixel clarity, focus and changing light.
+
 Each comparison locks the proposed view before rendering. A missing, rejected or changed option blocks the selection question until it has a reviewed four-second gameplay clip.
 
 [Optional project instructions](AGENTS-routing-snippet.md) · [MIT License](LICENSE) · [Kaiser](https://github.com/Kashumir-Kaiser)

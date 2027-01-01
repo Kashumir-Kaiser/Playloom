@@ -29,7 +29,7 @@ class VisualGate(unittest.TestCase):
     def test_clip_only_fails_full_gate(self, _):
         self.assertTrue(complete_gate(self.manifest, self.root))
         specs = {o['id']: dict(kind=o['kind'], format=f, style='pixel', view='side',
-                 projection='orthographic') for o, f in zip(self.manifest['options'], ('2d','2.5d'))}
+                 projection='orthographic') for o, f in zip(self.manifest['options'], ('2d','hd-2d'))}
         self.assertIn('art blocked', complete_gate(self.manifest, self.root, specs)[0])
 
     def test_shape(self):
@@ -47,7 +47,10 @@ class VisualGate(unittest.TestCase):
                 self.assertTrue(self.issues())
                 self.second[key] = old
         self.first['kind'] = '2.5d'
-        self.assertTrue(self.issues())  # HD-2D is another label for the same family
+        self.assertEqual(self.issues(), [])
+        for spelling in ('hd2d', 'HD 2D', 'HD‑2D', 'hd-2d'):
+            self.first['kind'] = spelling
+            self.assertTrue(self.issues())
 
     @patch('visual_gate._inspect', return_value=None)
     def test_footage(self, _):

@@ -10,11 +10,12 @@ Pass a JSON object keyed by option ID to `plan_gate.py options ... --brief plann
 {
   "A":{"kind":"2d","format":"2d","projection":"orthographic","view":"side","style":"pixel"},
   "B":{"kind":"2.5d","format":"2.5d","projection":"perspective","view":"oblique","style":"pixel"},
-  "C":{"kind":"3d","format":"3d","projection":"perspective","view":"third-person","style":"pixel"}
+  "C":{"kind":"3d","format":"3d","projection":"perspective","view":"third-person","style":"pixel"},
+  "D":{"kind":"HD-2D","format":"hd-2d","projection":"perspective","view":"oblique","style":"pixel"}
 }
 ```
 
-Keep style fixed during a geometry comparison. Label any necessary camera differences. Compare cameras within one geometry and style, with kind equal to view. For art comparisons use the style as kind and hold camera and geometry fixed.
+Keep the base art direction fixed during a rendering comparison. The HD-2D treatment has its own profile. Label any necessary camera differences. Compare cameras within one geometry and style, with kind equal to view. For art comparisons use the style as kind and hold camera and geometry fixed.
 
 ## One art file per option
 
@@ -51,6 +52,18 @@ Write camera data from the renderer using the actual transforms. First, action a
 ```
 
 Use `sprite/layers`, `sprite/mesh` or `mesh/mesh` for 2D, 2.5D or 3D. Layered UI and vector scenes may use actors `ui` or `vector`. Valid views are `side`, `front`, `top-down`, `oblique`, `isometric`, `first-person`, `third-person`, `screen`, `xr`. Log `pitch_deg` for mesh or angled views and `yaw_deg` for isometric per sample. Use the eye socket as first-person hero. Supply `vertical_fov_deg` for perspective. Mesh worlds include an `occlusion` observation and `geometry.staticTriangles` or `mesh_faces`. Modeled actors also require `geometry.dynamicTriangles`. XR requires `stereo:true` and measured `ipd_m`.
+
+## HD-2D evidence
+
+Use `format` equal to `hd-2d` in the brief, recorded camera data and independent observation. Both 2.5D and HD-2D use `sprite` and `mesh`, with different acceptance checks. Include `effects_on` and `effects_off` as relative paths to matching PNGs in the art file. The gate decodes the sampled frame of the actual clip and compares it with both images. Keep the uncompressed frames.
+
+Add an `hd2d` object to camera data. Log `light` in a sample before the interaction and at the matched frame. Include `focus_depth` and `bloom_radius_px` at that frame. The gate checks the renderer settings against those samples. These values illustrate the shape.
+
+```json
+{"hd2d":{"frame":105,"pixel_sampling":"nearest","focus_depth":12,"near_blur_px":4,"far_blur_px":2,"subject_blur_px":0,"bloom_radius_px":3,"light_before":0.1,"light_after":1}}
+```
+
+For HD-2D, include the matched frame in the reviewed samples. Add separate notes for `pixel_detail`, `lighting` and `focus` with specific visible evidence. Verify the same camera and pose in both captures. A numeric difference alone cannot establish art quality.
 
 ## Independent inspection
 

@@ -8,10 +8,19 @@ Check the rendered sequence at its actual display size. Match the agreed art ref
 - On a side view, maintain a level travel plane and profile silhouette. Overhead art must show compatible roof, floor and foot placement. Check a foreground crossing and constant object size at depth.
 - Drive cadence by traveled distance. Inspect contact, passing, flight, landing, opposite lead, idle transitions and the loop seam. A planted foot must remain fixed relative to its support. Check every direction and the impact frame.
 
-## 2.5D and HD-2D
+## 2.5D
 
 - Place Forge sprites in real scene coordinates. Build traversable mesh terrain with elevation, a near occluder and a distant marker. Test depth order both ways. Bind feet to the surface, match shadows and align sprite facing to the path.
 - Show a camera move or traversal past a foreground obstruction. Inspect billboard rotation, near-plane clipping, shimmer, texture density, color and fog against the sprite. A flat backdrop plus scrolling layers fails this format.
+
+## HD-2D
+
+HD-2D is a distinct visual treatment. Its scene can share the sprite and mesh geometry of a 2.5D game. Playloom requires a separate rendering pass, clip and independent verdict.
+
+- Stage a sharply sampled pixel character in a textured, dimensional set. Keep the character and interaction plane in focus. Show nearer occluders and softer distant depth as the camera moves. Check the sprite silhouette against both light and shade.
+- Show light reaching nearby surfaces, a grounded shadow and an emissive object that changes the scene through player input. Keep highlights legible and bloom localized. A uniform blur or screen tint fails.
+- At the same sampled frame, replay the same camera, input, animation and geometry with the lighting and focus effects on and off. Confirm the visible difference in the [evidence](evidence.md#hd-2d-evidence). An effects-off diagnostic is never a second playable option.
+- Have the reviewer identify HD-2D from the clip alone and independently describe pixel clarity, illumination and depth separation. Reject a generic hybrid render with an HD-2D label.
 
 ## 3D and voxel
 
