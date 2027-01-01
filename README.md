@@ -10,7 +10,7 @@ Three Codex skills for planning, building, and playtesting games.
 
 ## Install
 
-Run from your game project in Bash or Git Bash. The checks use Python 3. Blind playtests require a fresh, isolated Luna 6.0 agent per deliverable.
+Run from your game project in Bash or Git Bash. Use Python 3 for the checks and FFmpeg with FFprobe for visual comparisons. Each visual option and blind review needs a fresh Luna 6.0 agent.
 
 ```bash
 git clone --depth 1 https://github.com/Kashumir-Kaiser/Playloom.git ../Playloom
@@ -21,5 +21,7 @@ cp -Rn ../Playloom/skills/game-* .agents/skills/
 ## Start a new Codex session
 
 > Use $game-preproduction to plan a cave exploration game. Compare two ways to warn players that their lantern is running low. Stop for approval.
+
+The [discovery runner](skills/game-preproduction/references/interview.md) handles one decision at a time across 17 phases. It checks dimensionality, art and camera separately and reaches platform and hardware before progression or story details.
 
 [Optional project instructions](AGENTS-routing-snippet.md) · [MIT License](LICENSE) · [Kaiser](https://github.com/Kashumir-Kaiser)

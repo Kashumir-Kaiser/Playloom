@@ -50,7 +50,9 @@ Per candidate: title; 4s runtime clip; one line describing what differs; represe
 
 | Unresolved dimension | Visual option to show (4.0 seconds per visual option) | Additional evidence needed |
 |---|---|---|
-| Representation and camera | Matched actor movement, interaction and environment in the shortlisted 2D/HD-2D/2.5D/3D modes | Integrated frame/CPU/GPU/memory/disk; visual QA and asset workflow cost |
+| Dimensionality | Compare actual flat sprites, sprites in volumetric environments and modeled 3D as applicable. Keep the camera and style comparable. | Verify source geometry and depth behavior |
+| Art style | Change visual treatment while holding geometry and viewpoint fixed. | Asset, lighting, memory and readability checks |
+| Camera | Change projection or tracking within the approved geometry and art. | Integrated frame/CPU/GPU/memory/disk; visual QA and asset workflow cost |
 | Game type / combat / control | One representative player input and differing feedback loops | Interactive candidate/feel test; state transition and input delay |
 | Pacing and progression | Short early/mid/late action or accelerated illustrative timeline labeled as such | Seeded balance sim, milestone/completion-time distributions, sensitivity, actual human playtest later |
 | Network topology | Real same-device/LAN/client-server interactions where shortlisted | Latency/loss, authoritative state, reconnect, maximum and hotspot workload; capacity/cost estimates labeled |

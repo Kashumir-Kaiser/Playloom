@@ -1,6 +1,6 @@
 # Discovery playbook
 
-Use the machine-readable catalog as coverage, not a script to bombard the user with 70 prompts. The user wants complete information, not repeated questions. Resolve dependencies first, synthesize answers from prior messages and approved files, avoid questions the evidence settles. Only the user decides product preferences or delegates them. For unknown type/visual style show competing prototypes; for quantitative decisions use measurement and tradeoffs. If an answer is already fixed, do not prototype alternatives for it merely to check a box.
+Use [the interview runner](interview.md) before each question. These sections are topic references. The runner sets the order. The user wants complete information, not repeated questions. Resolve dependencies first, synthesize answers from prior messages and approved files, avoid questions the evidence settles. Only the user decides product preferences or delegates them. For unknown type/visual style show competing prototypes; for quantitative decisions use measurement and tradeoffs. If an answer is already fixed, do not prototype alternatives for it merely to check a box.
 
 ## A. Design anchors
 
@@ -10,9 +10,9 @@ Keep an assumption log with priority: P0 blocks choice/architecture; P1 affects 
 
 ## B. Visual style is multiple axes, not one label
 
-Before any visual selection question, show every option’s verified 4.0-second Luna 6.0 runtime demo as specified in [prototypes.md](prototypes.md). Compare only feasible, genuinely distinct combinations of geometry, camera and art. Examples: low-resolution sprite/pixel 2D with orthographic view; high-resolution hand-drawn or vector 2D; isometric tilemap; HD-2D (sprites + 3D lighting/environment); low-poly stylized 3D; fully 3D high-fidelity; 2.5D side-on gameplay in a 3D scene. Specify actual world units, camera constraints and depth; “2.5D” alone is ambiguous. For each, ask whether pixel alignment, sprite silhouette, direction count, technical animation complexity, lighting and UI scale match their taste. Show motion, overlapping geometry, interaction, feedback and readable HUD, not just a static character. Reject art options that violate previously approved style. One look should not win by having a more polished demo.
+Before any visual selection question, show every option’s verified 4.0-second Luna 6.0 runtime demo as specified in [prototypes.md](prototypes.md). Compare one axis at a time. Keep the other axes matched. Examples: low-resolution sprite/pixel 2D with orthographic view; high-resolution hand-drawn or vector 2D; isometric tilemap; HD-2D (sprites + 3D lighting/environment); low-poly stylized 3D; fully 3D high-fidelity; 2.5D side-on gameplay in a 3D scene. Specify actual world units, camera constraints and depth; “2.5D” alone is ambiguous. Evaluate alignment, silhouette, animation complexity, lighting and UI scale in the comparison. Show motion, overlapping geometry, interaction, feedback and readable HUD, not just a static character. Reject art options that violate previously approved style. One look should not win by having a more polished demo.
 
-Discuss style-specific costs: raster memory/atlas size; 2D layers/overdraw; rig/mesh/texture size; animation frames, shading, resolution scaling, occlusion, sorting, VFX/audio/UI. Ask which quality losses are tolerable at low-end settings. Pin a reference palette, approved sheet/clip, camera, aspect ratio, action timings and art acceptance rubric.
+Discuss style-specific costs: raster memory/atlas size; 2D layers/overdraw; rig/mesh/texture size; animation frames, shading, resolution scaling, occlusion, sorting, VFX/audio/UI. Record low-end quality tradeoffs during hardware planning. Pin a reference palette, approved sheet/clip, camera, aspect ratio, action timings and art acceptance rubric.
 
 ## C. Game type and loop details
 
@@ -37,7 +37,7 @@ Ask how the player enters, explores, navigates, interacts, pauses, sees feedback
 
 Specify menu flows and failed inputs (invalid selection, no inventory space, inaccessible door, disconnected session), localization/font/glyph coverage, screen scaling, accessibility, readable combat cues even without sound, input remapping and motion options as appropriate. Identify content counts and expected maximum simultaneous entities, not just how many definitions exist. Quantify asset and build footprints.
 
-## E. Hardware and distribution, then network
+## E. Platform, distribution, network, hardware and controls
 
 Target platform is not a compiler flag. Ask for supported OS/versions, primary device, hardware tiers, input, screen, update/install experience and exact performance priorities. For web include browser versions, graphics fallback, download/cache budgets, cross-origin isolation if threads, storage and background tab behavior. For Windows include Windows 10 vs 11, architectures, DirectX/OpenGL/Vulkan support, signed installer policy and CPU instruction fallback. Mobile: touch, orientation, low memory, thermal/battery, store and lifecycle resume/background. Linux/macOS: graphics stack, distribution formats, signing/notarization where relevant. Consoles: approved SDK access and limitations, do not imply have access.
 

@@ -1,0 +1,218 @@
+"""Exercise the real CLI and ledger. test_visual_gate covers the media decoder."""
+import io
+import json
+import tempfile
+import unittest
+from contextlib import redirect_stdout
+from pathlib import Path
+from unittest.mock import patch
+
+import plan_gate
+
+
+SOURCE = ('--source', 'message:fixture', '--why', 'direct choice')
+AXIS = 'visual_dimension'
+
+
+class Discovery(unittest.TestCase):
+    def setUp(self):
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        self.root = Path(tmp.name)
+        self.ledger = self.root / 'decisions.json'
+        self.cli('init')
+
+    def cli(self, operation, *args, blocked=False):
+        before = self.ledger.read_bytes() if blocked else None
+        argv = ['plan_gate.py', operation, str(self.ledger), *args]
+        with patch('sys.argv', argv), redirect_stdout(io.StringIO()) as output:
+            code = plan_gate.main()
+        result = json.loads(output.getvalue())
+        if blocked:
+            self.assertNotEqual(code, 0, argv)
+            self.assertEqual(self.ledger.read_bytes(), before, argv)
+        else:
+            self.assertEqual(code, 0, (argv, result))
+        if result.get('action') in ('ask', 'show_and_ask'):
+            self.assertEqual(result['question'].count('?'), 1)
+        return result
+
+    def data(self):
+        return json.loads(self.ledger.read_text())
+
+    def concept(self):
+        first = self.cli('prefill', 'genre', 'JRPG', '--source',
+                         'message:old style japanese rpg', '--why', 'explicit genre')
+        self.assertEqual(first['decision'], 'idea')
+        self.assertEqual(first, self.cli('next'))
+        step = self.cli('record', 'idea', 'Defeat the Demon King', *SOURCE)
+        self.assertEqual(step['decision'], 'core_loop')
+        step = self.cli('record', 'core_loop', 'Explore and battle', *SOURCE)
+        self.assertEqual((step['decision'], step['action']), (AXIS, 'plan_demos'))
+        self.assertNotIn('question', step)
+
+    def present(self, key, kinds=('2d', '2.5d', '3d'), blocked=False):
+        items = []
+        for name, kind in zip('ABC', kinds):
+            clip = self.root / f'{key}-{name}.mp4'
+            clip.write_bytes(clip.name.encode())
+            items.append(dict(id=name, model='gpt-6-luna', kind=kind,
+                              run_id=clip.stem, clip=clip.name))
+        path = self.root / 'manifest.json'
+        path.write_text(json.dumps(dict(axis=key, options=items)))
+        with patch('visual_gate._inspect', return_value=None):
+            return self.cli('present', key, str(path), blocked=blocked)
+
+    def test_old_style_japanese_rpg(self):
+        self.concept()
+        for key in ('narrative', 'factions_npcs', 'progression', 'engine_runtime', AXIS):
+            self.cli('record', key, 'premature', *SOURCE, blocked=True)
+        for key in (AXIS, 'art_direction', 'camera'):
+            step = self.cli('options', key, 'A', 'B', 'C')
+            self.assertEqual(step['action'], 'capture_demos')
+            self.assertNotIn('question', step)
+            self.present(key, ('2d', '3d'), blocked=True)
+            self.cli('record', key, '2d', '--choice', 'A', *SOURCE, blocked=True)
+            kinds = {AXIS: ('2d', '2.5d', '3d'), 'art_direction': ('pixel', 'ink', 'pastel'),
+                     'camera': ('top-down', 'side', 'oblique')}[key]
+            step = self.present(key, kinds)
+            self.assertEqual(step['action'], 'show_and_ask')
+            self.cli('record', key, 'invalid', '--choice', 'Z', *SOURCE, blocked=True)
+            step = self.cli('record', key, kinds[0], '--choice', 'A', *SOURCE)
+        for key, answer in [('platforms', 'Windows 11'), ('distribution', 'download'),
+                            ('network', 'offline'), ('hardware', 'integrated graphics'),
+                            ('budgets', '60 FPS'), ('controls', 'keyboard')]:
+            self.assertEqual(step['decision'], key)
+            step = self.cli('record', key, answer, *SOURCE)
+        self.assertEqual(step['decision'], 'combat_mode')
+
+    def test_stale_media_before_or_after_selection(self):
+        self.concept()
+        self.cli('options', AXIS, 'A', 'B', 'C')
+        self.present(AXIS)
+        clip = self.root / f'{AXIS}-B.mp4'
+        original = clip.read_bytes()
+        clip.unlink()
+        self.cli('next', blocked=True)
+        self.cli('record', AXIS, '2d', '--choice', 'A', *SOURCE, blocked=True)
+        clip.write_bytes(original)
+        self.cli('record', AXIS, '2d', '--choice', 'A', *SOURCE)
+        clip.write_bytes(b'changed')
+        self.cli('next', blocked=True)
+
+    def test_known_visuals_skip_to_platform(self):
+        self.concept()
+        for key, value in [('visual_dimension', 'Flat 2D'), ('art_direction', 'Pixel art'),
+                           ('camera', 'Fixed top-down'), ('platforms', 'Windows 11'),
+                           ('distribution', 'Standalone')]:
+            self.assertEqual(self.cli('next')['decision'], key)
+            self.cli('prefill', key, value, *SOURCE)
+        self.assertIn('offline', self.cli('next')['allowed_values'])
+        step = self.cli('record', 'network', 'offline single player', *SOURCE)
+        self.assertEqual(step['decision'], 'hardware')
+        self.assertEqual(self.data()['decisions']['network']['value'], 'offline')
+
+    def test_no_prefill_after_visual_batch_opens(self):
+        self.concept()
+        self.cli('options', AXIS, 'A', 'B')
+        self.cli('prefill', AXIS, 'flat', *SOURCE, blocked=True)
+        self.cli('options', AXIS, 'A', 'C', blocked=True)
+        self.cli('record', 'art_direction', 'pixel art', *SOURCE, blocked=True)
+
+    def test_existing_ledger_and_resume(self):
+        legacy = plan_gate.blank()
+        legacy['decisions']['genre'].update(status='confirmed', value='JRPG',
+            source='message:old style japanese rpg', rationale='supplied')
+        self.ledger.write_text(json.dumps(legacy))
+        self.assertEqual(self.cli('next')['decision'], 'idea')
+        self.cli('record', 'idea', 'Travel to the castle', *SOURCE)
+        edited = self.data()
+        edited['decisions']['genre']['value'] = 'simulation'
+        self.ledger.write_text(json.dumps(edited))
+        self.cli('next', blocked=True)
+        self.cli('check', blocked=True)
+
+    def test_agreement_before_delegated_selection(self):
+        self.concept()
+        self.cli('delegate', 'dimensionality', '--why', 'reach 60 FPS',
+                 '--source', 'message:choose dimension for me')
+        self.cli('options', AXIS, 'A', 'B', 'C')
+        step = self.present(AXIS)
+        self.assertEqual(step['action'], 'select_delegated')
+        self.assertNotIn('question', step)
+        self.cli('record', AXIS, '2d', *SOURCE, blocked=True)
+        self.cli('record', AXIS, '2d', '--choice', 'A', *SOURCE)
+        self.cli('reopen', AXIS, '--why', 'test new alternatives')
+        self.cli('options', AXIS, 'A', 'B', 'C')
+        self.present(AXIS, blocked=True)  # archived reviewer IDs cannot be reused
+
+    def test_offline_then_online(self):
+        self.cli('prefill', 'network', 'offline', *SOURCE)
+        self.cli('prefill', 'player_scale', '1000', *SOURCE, blocked=True)
+        rows = self.data()['decisions']
+        excluded = [k for k, r in rows.items() if r['status'] == 'not_applicable']
+        self.assertEqual(len(excluded), 6)
+        self.cli('reopen', 'network', '--why', 'scope changed')
+        self.cli('prefill', 'network', 'dedicated', *SOURCE)
+        rows = self.data()['decisions']
+        self.assertTrue(all(rows[k]['status'] == 'pending' for k in excluded))
+        self.assertEqual(self.cli('next')['decision'], 'idea')
+
+    def test_contradictory_prefill(self):
+        self.cli('prefill', 'player_scale', '5000 concurrent online', *SOURCE)
+        self.cli('prefill', 'network', 'offline', *SOURCE, blocked=True)
+
+    def test_delegation(self):
+        self.cli('delegate', 'concept', '--why', 'short sessions', '--source', 'message:', blocked=True)
+        step = self.cli('delegate', 'concept', '--why', 'short sessions', '--source', 'message:you choose')
+        self.assertEqual(step['action'], 'research')
+        self.assertNotIn('question', step)
+        self.cli('record', 'idea', 'A ten-minute quest', *SOURCE)
+        self.assertEqual(self.data()['decisions']['idea']['status'], 'delegated')
+        self.assertEqual(self.cli('next')['decision'], 'genre')
+
+    def test_full_interview_approval_and_revision(self):
+        approval = ('approve', 'plan.md', '--source', 'message:I approve')
+        self.cli(*approval, blocked=True)
+        step = self.cli('next')
+        visited = []
+        for _ in range(64):
+            key = step['decision']
+            if step['phase'] not in visited:
+                visited.append(step['phase'])
+            choice = []
+            value = 'dedicated' if key == 'network' else 'fixture'
+            if step['action'] == 'plan_demos':
+                self.cli('options', key, 'A', 'B', 'C')
+                self.present(key)
+                value = '2d'
+                choice = ['--choice', 'A']
+            if step['action'] == 'research':
+                self.cli('record', key, value, *SOURCE, blocked=True)
+            step = self.cli('record', key, value, *SOURCE, *choice, '--evidence', 'message:test')
+        self.assertEqual(step['action'], 'request_approval')
+        self.assertEqual(step['question'].count('?'), 1)
+        self.assertEqual(visited + [step['phase']], [
+            'concept', 'dimensionality', 'art', 'camera', 'platform', 'distribution',
+            'network', 'hardware', 'input', 'gameplay', 'scope', 'progression',
+            'narrative', 'presentation', 'architecture', 'verification', 'approval'])
+        self.cli(*approval, blocked=True)
+        plan = self.root / 'plan.md'
+        plan.write_text('reviewed plan')
+        self.assertEqual(self.cli(*approval)['action'], 'approved')
+        self.cli('check', '--require-approval')
+        plan.write_text('different plan')
+        self.cli('check', '--require-approval', blocked=True)
+        plan.write_text('reviewed plan')
+        step = self.cli('reopen', 'platforms', '--why', 'mobile requested')
+        self.assertEqual(step['decision'], 'platforms')
+        data = self.data()
+        for key in ('controls', 'hardware', 'engine_runtime', 'verification', 'planning'):
+            self.assertEqual(data['decisions'][key]['status'], 'pending')
+        self.assertEqual(data['decisions']['art_direction']['status'], 'confirmed')
+        self.assertEqual(data['plan_approval']['status'], 'pending')
+        self.assertEqual(data['history'][-1]['approval']['status'], 'approved')
+
+
+if __name__ == '__main__':
+    unittest.main()

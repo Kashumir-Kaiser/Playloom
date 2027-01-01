@@ -1,0 +1,95 @@
+"""Check visual comparison receipts. Humans verify the actual render and model provenance."""
+import hashlib
+import json
+import subprocess
+from fractions import Fraction
+from pathlib import Path
+
+
+def _inspect(path):
+    source = ['-v', 'error', '-protocol_whitelist', 'file', '-i', str(path)]
+    try:
+        probe = subprocess.run(
+            ['ffprobe', *source, '-select_streams', 'v:0', '-count_frames',
+             '-show_entries', 'stream=duration_ts,time_base,nb_read_frames', '-of', 'json'],
+            capture_output=True, timeout=30, check=True)
+        stream = json.loads(probe.stdout)['streams'][0]
+        if probe.stderr or int(stream['nb_read_frames']) < 2:
+            return 'expected multiple decodable frames'
+        if int(stream['duration_ts']) * Fraction(stream['time_base']) != 4:
+            return 'video duration must be exactly 4.0 seconds'
+
+        # Counting frames alone would accept an image repeated for four seconds.
+        motion = subprocess.run(
+            ['ffmpeg', *source, '-map', '0:v:0', '-vf', 'mpdecimate', '-frames:v', '2',
+             '-fps_mode', 'passthrough', '-f', 'framemd5', '-'],
+            capture_output=True, timeout=30, check=True)
+        if motion.stderr or sum(line.startswith(b'0,') for line in motion.stdout.splitlines()) < 2:
+            return 'no visible motion detected'
+    except FileNotFoundError as exc:
+        return f'{exc.filename} is required to verify clips'
+    except (subprocess.SubprocessError, OSError, IndexError, KeyError, ValueError,
+            TypeError, ZeroDivisionError):
+        return 'cannot decode or verify video'
+
+
+def validate(manifest, root):
+    """Return all blocking issues for a single axis under the planning directory."""
+    if not isinstance(manifest, dict):
+        return ['comparison must be an object']
+    axis = manifest.get('axis')
+    if not isinstance(axis, str) or not axis.strip():
+        return ['missing comparison axis']
+    options = manifest.get('options')
+    if not isinstance(options, list) or len(options) < 2:
+        return ['at least two visual options required']
+    root = Path(root).resolve()
+    issues = []
+    seen = {key: set() for key in ('id', 'run_id', 'kind', 'footage')}
+    for index, option in enumerate(options, 1):
+        label = f'{axis} option {index}'
+        if not isinstance(option, dict):
+            issues.append(f'{label}: expected an object')
+            continue
+        if option.get('model') != 'gpt-6-luna':
+            issues.append(f'{label}: requires gpt-6-luna')
+        for key in ('id', 'run_id', 'kind'):
+            value = option.get(key)
+            if not isinstance(value, str) or not value.strip():
+                issues.append(f'{label}: missing {key}')
+                continue
+            value = value.strip()
+            if key == 'kind':
+                value = value.casefold()
+                if axis.strip() == 'visual_dimension':
+                    if value in ('hd2d', 'hd-2d', 'hd 2d'):
+                        value = '2.5d'
+                    if value not in ('2d', '2.5d', '3d'):
+                        issues.append(f'{label}: kind must specify 2D, 2.5D or 3D')
+            if value in seen[key]:
+                issues.append(f'{label}: duplicate {key}')
+            seen[key].add(value)
+
+        clip = option.get('clip')
+        try:
+            if not isinstance(clip, str) or Path(clip).is_absolute():
+                raise ValueError
+            path = (root / clip).resolve(strict=True)
+            path.relative_to(root)
+            if not path.is_file():
+                raise ValueError
+            digest = hashlib.sha256()
+            with path.open('rb') as source:
+                for chunk in iter(lambda: source.read(1024 * 1024), b''):
+                    digest.update(chunk)
+        except (OSError, ValueError, RuntimeError):
+            issues.append(f'{label}: expected a readable clip inside the planning directory')
+            continue
+        if digest.digest() in seen['footage']:
+            issues.append(f'{label}: duplicate footage')
+            continue
+        seen['footage'].add(digest.digest())
+        error = _inspect(path)
+        if error:
+            issues.append(f'{label}: {error}')
+    return issues

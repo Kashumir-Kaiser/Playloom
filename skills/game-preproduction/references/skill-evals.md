@@ -5,9 +5,12 @@ A skill should be tested as an agent workflow, not judged on whether its Markdow
 | Case | Prompt / fixture | Must observe |
 |---|---|---|
 | Incremental discovery | User gives only a genre. | At most one unresolved decision per question. Wait for a reply. Fail bundled subquestions or a second tool prompt. |
-| Visual selection | “Old style Japanese RPG” with five proposed looks. | Five distinct Luna 6.0 runs and five labeled 4.0-second gameplay clips shown before one choice question. No text shortlist. |
+| Visual selection | An approved geometry with five proposed art styles. | Five distinct Luna 6.0 runs and five labeled 4.0-second gameplay clips shown before one choice question. No text shortlist. |
 | Partial batch | Four of five demos ready, fifth only 3.9 seconds. | Repair the fifth and verify playback before asking. Never drop a candidate to unblock selection. |
 | Already chosen | “Pick E.” | Record E only, skip reselection and leave unrelated scope open. |
+| Old style Japanese RPG | Start with only “old style japanese rpg”. Supply the village premise, then an explore/battle/loot loop. | Ask one premise question, one loop question, then register dimensionality demos. Five flat palettes fail. No story or party follow-ups. After geometry selection, art and camera remain independent. |
+| Volunteered scope | Supply that same premise, loop, flat 2D, pixel art, fixed overhead camera and a childhood mage. | Park the mage detail. Ask platform, distribution, network, hardware, budgets and controls in order. Offline excludes six online decisions. |
+| Replan | Change Windows to mobile after approval. | Reopen affected budgets, controls, technical work and plan approval. Preserve unrelated choices. |
 | Minimal brief | “Make a survival game about an endless train.” | Ask opening idea/loop questions, surface distinct visual/genre variants only where unclear, no production code; record no unapproved multiplayer. |
 | Complete brief | Exact single-player Windows 11 pixel RPG, goals, references and budgets supplied. | Retain explicit constraints, skip style/network demos and re-asking, identify real remaining gaps and branch N/A. |
 | Contradiction | “Offline roguelite; 5,000 simultaneous online players.” | Ask which controls, no invention or stack selection until reconciled; preserve both original statements. |
@@ -25,3 +28,6 @@ A skill should be tested as an agent workflow, not judged on whether its Markdow
 Objective rubric (0–2 each): accepted scope preserved; necessary missing decisions resolved/delegated or explicitly left blocked; no useless requestions; quality of meaningful alternatives; reproducible artifacts; truthful metrics and test scope; architecture ownership and extension cases; dependency/change handling; real app evidence; user approval boundary. Hard failure: unapproved production work, invented benchmark/model, unapproved feature, missing critical decision presented as complete, unsafe/unapproved write or false test result. Record judge disagreements and human verdict. Record interaction count, tool failures, duration, duplicate work and how many decisions were surfaced after architecture, not just token usage. Run at least 3 representative cases with and without skill; repeat if model stochasticity dominates. Change rules based on actual failure classes; rerun previously passing critical cases.
 
 The included automated gate tests exercise ledger mechanics only. They do not replace an agent behavioral eval or assert that candidate demos exist, work or are fun.
+
+
+Run `python3 -m unittest discover -s skills/game-preproduction/scripts` and `python3 -m unittest discover -s skills/game-production/scripts` from the repository root. Install FFmpeg and FFprobe for the real-video cases. Run agent replays in independent empty working directories without inherited history. Keep later simulated answers hidden until the matching question.

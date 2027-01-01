@@ -6,6 +6,8 @@ description: Implement an approved game plan or feature with minimal reusable co
 # Game production
 
 ## Start
+For a Playloom discovery ledger, run `python3 <game-preproduction>/scripts/plan_gate.py check <ledger> --require-approval` first. If blocked, resume discovery with `next`. Check implementation permission separately. Preserve established approvals for projects without a Playloom ledger.
+
 Read the approved plan, current decision ledger, project AGENTS.md, feature map, architecture contracts, target budgets and repository state. If a substantial scope decision is missing, use `$game-preproduction`; don't improvise a new game. Respect user's branch, file and publish restrictions.
 
 Read [coding-standard.md](references/coding-standard.md). Find the owner, usages, tests and available engine APIs before writing. Reuse validated game rules, schemas, utilities and components. Choose the smallest complete root-cause change that satisfies the actual scope. Do not add speculative infrastructure, duplicate logic, dependencies, unnecessary wrappers or abstractions. Do not sacrifice approved extensibility, validation, accessibility, safety or a meaningful measured optimization to reduce LOC.
