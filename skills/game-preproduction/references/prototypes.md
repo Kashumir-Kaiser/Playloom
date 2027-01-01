@@ -14,7 +14,7 @@ The template is illustrative, adapt to the core mechanic. Record a separate 4.0s
 
 ## Art and perspective
 
-Use [game-visuals](../../game-visuals/SKILL.md) for every option. Register the intended view before capture. Run the [pinned Forge tools](../../game-visuals/references/forge.md) for sprites and raster environments. Follow the [rendering checks](../../game-visuals/references/rendering.md) for every format. A fresh independent Luna reviewer must identify the view from footage, inspect the actual runtime and reconcile warnings. Reject unresolved defects. Archive failures, recapture and rerun with a new reviewer.
+Use [game-visuals](../../game-visuals/SKILL.md) for every option. Register the intended view and [scene reference](../../game-visuals/references/scene.md) before asset work. Inspect every asset in context and check the full motion clip yourself. Run the [pinned Forge tools](../../game-visuals/references/forge.md) for sprites and raster environments. Follow the [rendering checks](../../game-visuals/references/rendering.md) for every format. A fresh independent Luna reviewer must identify the view from footage, inspect the actual runtime and reconcile warnings. Reject unresolved defects. Archive failures, recapture and rerun with a new reviewer.
 
 ## Capture procedure
 
@@ -45,7 +45,7 @@ Per candidate: title; 4s runtime clip; one line describing what differs; represe
 
 | Unresolved dimension | Visual option to show (4.0 seconds per visual option) | Additional evidence needed |
 |---|---|---|
-| Dimensionality | Compare flat 2D, 2.5D, HD-2D and modeled 3D as applicable. HD-2D needs an independent clip and matched effect frames. Keep the camera and style comparable. | Verify source geometry and depth behavior |
+| Dimensionality | Compare flat 2D, 2.5D, HD-2D and modeled 3D as applicable. HD-2D uses orthographic pixel layers, an independent clip and matched local lighting frames. Keep the camera and style comparable. | Verify source geometry and depth behavior |
 | Art style | Change visual treatment while holding geometry and viewpoint fixed. | Asset, lighting, memory and readability checks |
 | Camera | Change projection or tracking within the approved geometry and art. | Integrated frame/CPU/GPU/memory/disk; visual QA and asset workflow cost |
 | Game type / combat / control | One representative player input and differing feedback loops | Interactive candidate/feel test; state transition and input delay |

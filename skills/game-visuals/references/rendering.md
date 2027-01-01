@@ -15,12 +15,17 @@ Check the rendered sequence at its actual display size. Match the agreed art ref
 
 ## HD-2D
 
-HD-2D is a distinct visual treatment. Its scene can share the sprite and mesh geometry of a 2.5D game. Playloom requires a separate rendering pass, clip and independent verdict.
+Use a fully 2D orthographic world for this option. Compose a crisp pixel hero, walkable surface and scenery on a common logical grid. Establish distance with overlapping forms, value separation, atmosphere and optional parallax. Avoid perspective meshes, lens blur requirements and indiscriminate bloom.
 
-- Stage a sharply sampled pixel character in a textured, dimensional set. Keep the character and interaction plane in focus. Show nearer occluders and softer distant depth as the camera moves. Check the sprite silhouette against both light and shade.
-- Show light reaching nearby surfaces, a grounded shadow and an emissive object that changes the scene through player input. Keep highlights legible and bloom localized. A uniform blur or screen tint fails.
-- At the same sampled frame, replay the same camera, input, animation and geometry with the lighting and focus effects on and off. Confirm the visible difference in the [evidence](evidence.md#hd-2d-evidence). An effects-off diagnostic is never a second playable option.
-- Have the reviewer identify HD-2D from the clip alone and independently describe pixel clarity, illumination and depth separation. Reject a generic hybrid render with an HD-2D label.
+Anchor the sprite to its support. Make one local source affect the hero and a nearby textured surface with a consistent direction and color. Mask the light behind intervening objects. Preserve visible pixel clusters in the highlights. Capture a separate playable clip and [matched 2D light samples](lighting-2d.md). A vignette, halo or whole-screen tint alone fails.
+
+## Backgrounds in mesh worlds
+
+Plan foreground framing, playable ground, distant terrain and sky from the intended camera. Set the horizon, depth range and light direction before building props. Extend terrain beyond the path. Ground architecture, tree roots and supports with visible contact and occlusion. At waterlines show the depth cut, reflected light or disturbance appropriate to the style. Match texture detail and shading at terrain seams.
+
+Reserve the sky for effectively infinite features. Give nearby framing trees and columns world positions. A distant painted ridge can sit on a world-space card or proxy mesh if its parallax, coverage and haze hold through the camera range. Avoid a screen-sized painting containing both foreground and infinity. Thin silhouettes and reduce contrast with distance. Keep sunlight, fog color and sky direction consistent. Depth-test world effects.
+
+Run the [background checks](background.md) for both 2.5D and 3D. Inspect a lateral move, a turn and a crossing. Reject frame-locked finite scenery, holes at the edges, incorrect horizon shifts and effects drawn through solid objects.
 
 ## 3D and voxel
 

@@ -76,7 +76,7 @@ PROMPTS = {
 REQUIRES = {
     'core_loop': 'idea genre',
     'art_direction': 'visual_dimension',
-    'camera': 'visual_dimension',
+    'camera': 'visual_dimension art_direction',
     'distribution': 'platforms',
     'topology': 'player_scale',
     'net_rules': 'topology',

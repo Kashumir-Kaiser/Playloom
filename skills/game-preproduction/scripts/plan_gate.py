@@ -138,6 +138,12 @@ def check(data, root):
         if key not in rows:
             issues.append(f'unknown comparison {key}')
             continue
+        if 'options' not in batch:
+            try:
+                for spec in batch['briefs'].values():
+                    art_gate.scene.lock(spec, lambda name: art_gate.local(root, name))
+            except art_gate.ERRORS as exc:
+                issues.append(f'{key}: missing or changed style book, reopen comparison ({exc})')
         if 'options' in batch:
             if not batch.get('options'):
                 issues.append(f'{key}: empty comparison')
@@ -373,7 +379,7 @@ def update(data, root, args):
                         'plan at least two distinct option IDs')
                 require(args.brief, 'register proposed views using --brief')
                 specs = json.loads(Path(args.brief).read_text(encoding='utf-8'))
-                art_gate.briefs(key, candidates, specs)
+                art_gate.register(root, key, candidates, specs)
                 missing = set(step.get('include_formats', [])) - {s['format'] for s in specs.values()}
                 if missing:
                     source = args.scope_source or ''
@@ -392,6 +398,16 @@ def update(data, root, args):
                             locked = prior['briefs'][chosen][field]
                             require(all(s[field] == locked for s in specs.values()),
                                     f'{field} differs from selection')
+                # Only an art direction comparison may replace the visual standard.
+                if key != 'art_direction':
+                    for prior_axis in ('art_direction', 'visual_dimension', *ORDER):
+                        prior = data.get('comparisons', {}).get(prior_axis, {})
+                        chosen = data['decisions'][prior_axis].get('choice')
+                        if chosen and 'briefs' in prior:
+                            pinned = prior['briefs'][chosen]['style_sha256']
+                            require(all(s['style_sha256'] == pinned for s in specs.values()),
+                                    'scene reference differs from selection')
+                            break
                 batch = dict(candidates=candidates, briefs=specs)
                 if missing:
                     batch.update(scope_source=args.scope_source, excluded_formats=sorted(missing))
@@ -476,7 +492,7 @@ def main():
             save(path, data)
         print(json.dumps(result, ensure_ascii=False))
         return 2 if result['action'] == 'repair' else 0
-    except (ValueError, OSError, KeyError, TypeError, AttributeError, RuntimeError) as err:
+    except art_gate.ERRORS as err:
         print(json.dumps(dict(status='blocked', error=str(err))))
         return 2
 

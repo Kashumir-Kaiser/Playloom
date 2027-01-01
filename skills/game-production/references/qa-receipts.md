@@ -2,7 +2,7 @@
 
 Copy [qa-registry-template.json](../assets/qa-registry-template.json) into the project's planning/evidence folder. Track every named deliverable at the time it is planned. `expected_deliverables` must match the current feature/asset inventory, including new features, individual independently approved assets, UI and HUD. The parent updates both from the approved work; no deleting expected entries to pass the gate. Dependencies use deliverable IDs. A digest is the SHA-256 of the exact immutable artifact or manifest covering its constituent files; a source revision alone cannot replace it.
 
-Every feature, visual asset, animation, UI or HUD row requires an `art` path to a [production art file](../../game-visuals/references/evidence.md). Use `technical` for work without a visible surface. The creator, independent art reviewer and blind player must be separate. Keep art reports away from blind players.
+Set the registry’s `style_sha256` to the approved [style book](../../game-visuals/references/scene.md) digest from discovery or the approved project record. Changing that standard requires approval and fresh inspections. Every feature, visual asset, animation, UI or HUD row requires an `art` path to a [production art file](../../game-visuals/references/evidence.md). Use `technical` for work without a visible surface. The creator, independent art reviewer and blind player must be separate. Keep art reports away from blind players.
 
 Each row includes
 - id, kind (feature, asset, animation, ui, hud, technical), required model ID confirmed from actual host catalog for Luna 6.0 (or explicit approved change stored separately).

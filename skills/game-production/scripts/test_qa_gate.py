@@ -9,14 +9,14 @@ from qa_gate import check
 class Gate(unittest.TestCase):
     def setUp(self):
         self.inspect=patch('qa_gate.art_gate.inspect', side_effect=lambda root,name,production:
-                           dict(author="creator",reviewer="art-"+name,build=name+".bin"))
+                           dict(author="creator",intent=dict(style_sha256="a"*64),reviewer="art-"+name,build=name+".bin"))
         self.inspect.start()
         self.addCleanup(self.inspect.stop)
         self.t=tempfile.TemporaryDirectory()
         self.root=Path(self.t.name);self.addCleanup(self.t.cleanup)
         for fname in ("catalog.txt","acceptance.txt","technical.txt","isolation.txt","player.txt","capture.txt","parent.txt"):
             (self.root/fname).write_text("synthetic fixture")
-        self.doc={"schema_version":1,"model_policy":{"requested_label":"Luna 6.0","resolved_model_id":"synthetic-model-fixture","catalog_evidence":"catalog.txt"},
+        self.doc={"schema_version":1,"style_sha256":"a"*64,"model_policy":{"requested_label":"Luna 6.0","resolved_model_id":"synthetic-model-fixture","catalog_evidence":"catalog.txt"},
                   "expected_deliverables":["HUD-1","FEAT-1"],"deliverables":[]}
         for name,kind,deps in (("HUD-1","hud",[]),("FEAT-1","feature",["HUD-1"])):
             file=name+".bin";(self.root/file).write_bytes(name.encode())
@@ -40,6 +40,11 @@ class Gate(unittest.TestCase):
                 self.last(0)['reviewer_run_id']=first
                 self.last(1)['reviewer_run_id']=second
                 self.expect_issue('reused')
+
+    def test_style_lock(self):
+        for sha in (None,'b'*64,'invalid'):
+            self.doc["style_sha256"]=sha
+            self.expect_issue('approved project style book')
 
     def test_art_required(self):
         del self.row()["art"]

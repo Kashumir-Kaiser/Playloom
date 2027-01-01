@@ -1,5 +1,6 @@
 {
   "schema_version": 1,
+  "style_sha256": "",
   "model_policy": {
     "requested_label": "Luna 6.0",
     "resolved_model_id": "",

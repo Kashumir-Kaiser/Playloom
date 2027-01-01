@@ -25,6 +25,14 @@ class Discovery(unittest.TestCase):
                         dict(reviewer='review-' + o['run_id'], snapshot='fixture', review_sha256='fixture', frames=[0,60,119]))
         receipt.start()
         self.addCleanup(receipt.stop)
+        image = self.root/'scene.ppm'
+        image.write_bytes(b'P6\n64 36\n255\n' + bytes(range(256))*27)
+        for style in ('pixel','ink','pastel'):
+            book = dict(style=style, key='scene.ppm', key_sha256=plan_gate.file_hash(self.root, image.name),
+                        palette=dict(light='#ffc552', shadow='#331a63', accent='#fc5500'))
+            for k in ('design','scale','edges','materials','lighting','depth','ui_fx'):
+                book[k] = k + ' specific art direction fixture'
+            (self.root/(style+'.json')).write_text(json.dumps(book))
         self.cli('init')
 
     def cli(self, operation, *args, blocked=False):
@@ -39,7 +47,7 @@ class Discovery(unittest.TestCase):
                     view = 'top-down'
                 style = ('pixel','ink','pastel')[i] if axis == 'art_direction' else 'pixel'
                 kind = {AXIS:fmt,'camera':view,'art_direction':style}.get(axis, name)
-                specs[name] = dict(format=fmt, view=view, style=style, kind=kind, projection='orthographic')
+                specs[name] = dict(format=fmt, view=view, style=style, stylebook=style+'.json', kind=kind, projection='orthographic')
             path = self.root / 'brief.json'
             path.write_text(json.dumps(specs))
             args = (*args, '--brief', str(path))
@@ -90,7 +98,7 @@ class Discovery(unittest.TestCase):
         self.assertEqual(step['include_formats'], ['2.5d','hd-2d'])
         self.cli('options',AXIS,'A','B','C',blocked=True)
         path = self.root/'directions.json'
-        dirs = {k:dict(kind=fmt,format=fmt,style='pixel',view='oblique',projection='perspective')
+        dirs = {k:dict(kind=fmt,format=fmt,style='pixel',stylebook='pixel.json',view='oblique',projection='orthographic')
                 for k,fmt in [('B','2.5d'),('D','hd-2d')]}
         path.write_text(json.dumps(dirs))
         step = self.cli('options',AXIS,'B','D','--brief',str(path))
@@ -103,7 +111,7 @@ class Discovery(unittest.TestCase):
         self.cli('prefill','art_direction','Pixel art',*SOURCE)
         self.concept()
         path = self.root/'limits.json'
-        path.write_text(json.dumps({k:dict(kind=fmt,format=fmt,style='pixel',view='side',
+        path.write_text(json.dumps({k:dict(kind=fmt,format=fmt,style='pixel',stylebook='pixel.json',view='side',
                         projection='orthographic') for k,fmt in [('A','2d'),('B','2.5d')]}))
         args = ('options',AXIS,'A','B','--brief',str(path),'--scope-source')
         self.cli(*args,'message:',blocked=True)
@@ -144,8 +152,26 @@ class Discovery(unittest.TestCase):
         self.present(AXIS)
         self.cli('record', AXIS,'2d','--choice','A',*SOURCE)
         path.write_text(json.dumps(dict(A=dict(spec,kind='pixel',format='3d'),
-                                        B=dict(spec,kind='ink',style='ink',format='3d'))))
+                                        B=dict(spec,kind='ink',style='ink',stylebook='ink.json',format='3d'))))
         self.cli('options','art_direction','A','B','--brief',str(path),blocked=True)
+
+    def test_reject_changed_reference_before_build_and_after_selection(self):
+        self.concept()
+        self.cli('options', AXIS, 'A', 'B', 'C')
+        book = self.root/'pixel.json'
+        original = book.read_text()
+        book.write_text(original+' ')
+        self.cli('next', blocked=True)
+        book.write_text(original)
+        self.present(AXIS)
+        self.cli('record', AXIS,'2d','--choice','A',*SOURCE)
+        self.cli('options','art_direction','A','B','C')
+        self.present('art_direction', ('pixel','ink','pastel'))
+        self.cli('record','art_direction','pixel','--choice','A',*SOURCE)
+        # Receipt lookup is stubbed in this ordering suite. The new camera batch
+        # must independently reject a replacement book with the same style label.
+        book.write_text(original+' ')
+        self.cli('options','camera','A','B','C',blocked=True)
 
     def test_stale_media_before_or_after_selection(self):
         self.concept()

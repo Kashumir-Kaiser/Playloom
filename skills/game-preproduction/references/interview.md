@@ -46,7 +46,7 @@ Use the returned `allowed_values` for network. Map “offline single player” t
 
 ## Demo batches
 
-Prepare the [registered briefs and art files](../../game-visuals/references/evidence.md). The CLI stores each proposed direction before capture. Reopen older comparisons that lack these records.
+Prepare the [registered briefs and art files](../../game-visuals/references/evidence.md). Include a shared [style book](../../game-visuals/references/scene.md) and reference image. The CLI pins them before capture. Copy each registered brief into its art file. Reopen older comparisons that lack these records.
 
 ```sh
 python3 "$G" options "$L" visual_dimension A B C D --brief planning/briefs.json

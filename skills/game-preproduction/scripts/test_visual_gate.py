@@ -28,7 +28,7 @@ class VisualGate(unittest.TestCase):
     @patch('visual_gate._inspect', return_value=None)
     def test_clip_only_fails_full_gate(self, _):
         self.assertTrue(complete_gate(self.manifest, self.root))
-        specs = {o['id']: dict(kind=o['kind'], format=f, style='pixel', view='side',
+        specs = {o['id']: dict(kind=o['kind'], format=f, style='pixel', style_sha256='a'*64, view='side',
                  projection='orthographic') for o, f in zip(self.manifest['options'], ('2d','hd-2d'))}
         self.assertIn('art blocked', complete_gate(self.manifest, self.root, specs)[0])
 

@@ -1,0 +1,150 @@
+"""Keep the scene reference, runtime draw inventory and independent findings together."""
+import json
+import re
+import subprocess
+from functools import lru_cache
+
+from forge_bridge import digest, read
+
+
+def need(ok, message):
+    if not ok:
+        raise ValueError(message)
+
+
+def specific(value):
+    return isinstance(value, str) and len(value.strip()) >= 16 and len(value.split()) >= 3
+
+
+@lru_cache(maxsize=16)
+def check_image(path, sha):
+    # Cache decoding by file AND content. An edited reference must be checked again.
+    try:
+        p = subprocess.run(['ffmpeg','-v','error','-nostdin','-protocol_whitelist','file',
+                            '-i',str(path),'-frames:v','1','-vf','scale=64:36',
+                            '-pix_fmt','rgb24','-f','rawvideo','-'],
+                           timeout=20, check=True, capture_output=True)
+    except subprocess.SubprocessError as exc:
+        raise ValueError('cannot decode scene reference') from exc
+    need(not p.stderr and len(p.stdout) == 64*36*3 and max(p.stdout)-min(p.stdout) >= 12,
+         'empty scene reference')
+
+
+def lock(spec, resolve, register=False):
+    """Registration adds a digest to each brief. Subsequent reads only verify it."""
+    path = resolve(spec['stylebook'])
+    sha = digest(path)
+    if register:
+        spec.setdefault('style_sha256', sha)
+    need(spec['style_sha256'] == sha, 'style book changed, reopen the art decision')
+    book = read(path)
+    need(book['style'] == spec['style'], 'style differs from scene reference')
+    fields = ('design','scale','edges','materials','lighting','depth','ui_fx')
+    descriptions = [book[key] for key in fields]
+    need(all(map(specific, descriptions)) and len(set(descriptions)) == len(fields),
+         'define the scene design, scale, edges, materials, lighting, depth and interface')
+    palette = book['palette']
+    need(isinstance(palette,dict) and {'light','shadow','accent'} <= palette.keys()
+         and all(isinstance(c,str) and re.fullmatch(r'#[0-9a-fA-F]{6}',c) for c in palette.values())
+         and len({palette[k].lower() for k in ('light','shadow','accent')}) == 3,
+         'give distinct light, shadow and accent swatches')
+    image = resolve(book['key'])
+    need(digest(image) == book['key_sha256'], 'scene reference changed')
+    check_image(image, book['key_sha256'])
+    return book
+
+
+@lru_cache(maxsize=32)
+def media(path, sha):
+    try:
+        result = subprocess.run(['ffprobe','-v','error','-protocol_whitelist','file','-i',str(path),
+                                 '-select_streams','v:0','-count_frames','-show_entries',
+                                 'stream=width,height,nb_read_frames','-of','json'],
+                                timeout=45, check=True, capture_output=True)
+        stream = json.loads(result.stdout)['streams'][0]
+        need(not result.stderr, 'clip has decoding errors')
+        return int(stream['nb_read_frames']), [stream['width'],stream['height']]
+    except (subprocess.SubprocessError,IndexError,KeyError) as exc:
+        raise ValueError('cannot decode the gameplay clip') from exc
+
+
+def box(value):
+    if not isinstance(value,list) or len(value) != 4 or any(type(x) not in (float,int) for x in value):
+        return False
+    x,y,w,h = value
+    return 0 <= x < x+w <= 1 and 0 <= y < y+h <= 1
+
+
+def contains(bounds, x, y):
+    left,top,w,h = bounds
+    return left <= x <= left+w and top <= y <= top+h
+
+
+def inventory(art, data, landmarks):
+    groups = art['inventory']
+    need(isinstance(groups,dict) and groups, 'missing visual inventory')
+    roles, sources = {}, set()
+    for name, group in groups.items():
+        need(isinstance(name,str) and name.strip() and name == name.strip(), 'invalid visual ID')
+        role = group['role']
+        need(role in ('actor','surface','prop','scenery','sky','fx','ui'), 'invalid role for ' + name)
+        paths = group['sources']
+        need(isinstance(paths,list) and paths and len(set(paths)) == len(paths), 'missing or repeated sources')
+        roles[name] = role
+        sources.update(paths)
+    runtime = {art['build'], *art['assets']}
+    if data['world'] == 'mesh':
+        runtime.add(art['geometry_source'])
+    need(sources == runtime, 'unmapped or undeclared runtime sources: ' + str(sorted(sources ^ runtime)))
+    if art['intent']['view'] == 'screen':
+        need('ui' in roles.values(), 'missing interface')
+    else:
+        need({'actor','surface','scenery'} <= set(roles.values()),
+             'separate character, supporting surface and environment')
+    finite = {k for k,r in roles.items() if r in ('surface','prop','scenery')}
+    if data['format'] == 'hd-2d':
+        layers = {name: item['layer'] for name,item in groups.items()}
+        need(all(type(i) is int for i in layers.values()), 'log 2D draw order')
+        rear = min(layers[k] for k,r in roles.items() if r == 'scenery')
+        need(all(layers[k] > rear for k,r in roles.items() if r in ('actor','surface')),
+             'separate distant scenery from the play plane')
+    if landmarks:
+        need(landmarks <= finite and any(roles[k]=='scenery' for k in landmarks),
+             'track finite objects including distant scenery')
+        sky = data['backdrop']['sky']['mode']
+        need(('sky' in roles.values()) == (sky != 'none'), 'sky inventory mismatch')
+    # Use renderer visibility bounds, clipped and normalized to the submitted viewport.
+    visible = {k: {} for k in groups}
+    for row in data['samples']:
+        draws = row['draws']
+        need(isinstance(draws,dict) and draws and draws.keys() <= groups.keys(), 'unregistered draw')
+        for name, rect in draws.items():
+            need(box(rect), 'invalid bounds for ' + name)
+            visible[name][row['frame']] = rect
+        if landmarks:
+            w,h = data['backdrop']['viewport_px']
+            for name in row['landmark_px']:
+                x,y,_ = row['landmark_px'][name]
+                need(name in draws and contains(draws[name],x/w,y/h), 'probe misses visible ' + name)
+        if data['format'] == 'hd-2d' and row['frame'] == data['hd2d']['frame']:
+            for area,allowed in [('hero',{'actor'}),('receiver',{'surface','prop','scenery'})]:
+                x,y,w,h = data['hd2d']['regions'][area]
+                need(any(roles[k] in allowed and contains(rect,x,y) and contains(rect,x+w,y+h) for k,rect in draws.items()),
+                     'light probe misses ' + area)
+    for name, frames in visible.items():
+        need(frames, 'no in-scene sample for ' + name)
+    return visible
+
+
+def review(findings, visible, seen):
+    need(isinstance(findings,dict) and findings.keys() == visible.keys(), 'review each visible asset')
+    notes = set()
+    for name, item in findings.items():
+        frame = item['frame']
+        need(type(frame) is int and frame in seen and frame in visible[name], 'unseen asset frame for ' + name)
+        need(item['fit'] == 'pass', 'unresolved mismatch for ' + name)
+        for field in ('appearance','integration'):
+            value = item[field]
+            need(specific(value) and value.strip().casefold() not in notes,
+                 'give unique appearance and integration evidence for ' + name)
+            notes.add(value.strip().casefold())

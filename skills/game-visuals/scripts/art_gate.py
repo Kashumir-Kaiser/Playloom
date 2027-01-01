@@ -5,13 +5,16 @@ import json
 import math
 from pathlib import Path
 
+import backdrop
+import board
 import hd2d
+import scene
 from forge_bridge import LOCK, digest, read
 
 VIEWS = ('side', 'front', 'top-down', 'oblique', 'isometric', 'first-person',
          'third-person', 'screen', 'xr')
 LAYOUT = {'2d': ('sprite', 'layers'), '2.5d': ('sprite', 'mesh'),
-          hd2d.PROFILE: ('sprite', 'mesh'), '3d': ('mesh', 'mesh')}
+          hd2d.PROFILE: ('sprite', 'layers'), '3d': ('mesh', 'mesh')}
 CHECKS = ('silhouette', 'style', 'perspective', 'occlusion', 'contact', 'motion',
           'readability', 'finish')
 ERRORS = (KeyError, ValueError, TypeError, AttributeError, OSError, RuntimeError, OverflowError)
@@ -38,10 +41,12 @@ def intent(spec):
     if hd2d.PROFILE in (hd2d.direction(spec['style']), hd2d.direction(spec['kind'])):
         need(fmt == hd2d.PROFILE, 'HD-2D requires its own rendering profile')
     need(proj in ('orthographic', 'perspective'), 'unknown projection')
-    if fmt == '2d' or view in ('isometric', 'screen'):
+    if fmt in ('2d', hd2d.PROFILE) or view in ('isometric', 'screen'):
         need(proj == 'orthographic', 'flat or isometric work requires orthographic projection')
     if view in ('first-person', 'third-person', 'xr'):
-        need(fmt != '2d' and proj == 'perspective', 'immersive view requires a perspective world')
+        need(LAYOUT[fmt][1] == 'mesh' and proj == 'perspective', 'immersive view requires a perspective world')
+    if fmt == hd2d.PROFILE:
+        need(hd2d.direction(spec['style']) != hd2d.PROFILE, 'name the underlying pixel style separately')
     if view == 'screen':
         need(fmt == '2d', 'screen comparisons use layers')
     if view == 'xr':
@@ -62,12 +67,22 @@ def briefs(axis, ids, table):
             need(kind == hd2d.direction(spec['style']), 'kind contradicts art style')
         need(kind not in seen, 'duplicate visual direction')
         seen.add(kind)
-    fixed = {'camera': ('format','style'), 'art_direction': ('format','view','projection'),
-             'visual_dimension': ('style',)}
-    for name in fixed.get(axis, ()):
-        values = {s[name] for s in table.values()
-                  if not (axis == 'visual_dimension' and hd2d.direction(s['style']) == hd2d.PROFILE)}
-        need(len(values) <= 1, 'keep the same ' + name)
+    if axis == 'art_direction':
+        need(len({s['style_sha256'] for s in table.values()}) == len(table), 'reuse of an art direction')
+        fixed = ('format','view','projection')
+    else:
+        fixed = ('style', 'style_sha256')
+        if axis == 'camera':
+            fixed += ('format',)
+    for name in fixed:
+        need(len({s[name] for s in table.values()}) == 1, 'keep the same ' + name)
+
+
+def register(root, axis, ids, table):
+    designs = {scene.lock(spec, lambda name: local(root, name), register=True)['design']
+               for spec in table.values()}
+    need(len(designs) == 1, 'compare the same scene and subject')
+    briefs(axis, ids, table)
 
 
 def camera(spec, data):
@@ -93,6 +108,9 @@ def camera(spec, data):
     rows = data['samples']
     need(isinstance(rows, list) and len(rows) >= 3, 'capture start, action and outcome')
     if fmt == hd2d.PROFILE:
+        geometry = data.get('geometry', {})
+        need(not any((data.get('mesh_faces'),geometry.get('staticTriangles'),
+                      geometry.get('dynamicTriangles'))), 'HD-2D requires a layered 2D world')
         hd2d.validate(data.get('hd2d'), rows)
     last = -1
     for row in rows:
@@ -221,26 +239,37 @@ def inspect(root, name, production=False, prepare=False):
     sprite = data['actor'] == 'sprite'
     if data['actor'] in ('vector','ui'):
         need(text(art['source_credit'], 8), 'missing vector/UI provenance')
-    if spec['format'] != '2d':
+    if data['world'] == 'mesh':
         bind(art['geometry_source'])
         if art.get('raster') is False:
             need(text(art['source_credit'], 8), 'missing model provenance')
+    if spec['format'] == hd2d.PROFILE:
+        need('geometry_source' not in art, 'a modeled environment belongs in 2.5D')
     if spec['view'] == 'xr':
         bind(art['stereo_capture'])
     warnings = []
     if sprite or art.get('forge') or art.get('raster') is not False:
         warnings = forge(bind(art['forge']), assets, refs, sprite)
-    criteria = CHECKS
+    landmarks = backdrop.validate(spec, data) if data['world'] == 'mesh' else set()
+    book = scene.lock(spec, bind)
+    need(book['key'] in art['references'], 'scene reference outside approved set')
+    visible = scene.inventory(art, data, landmarks)
+    count, viewport = scene.media(local(root, art['clip']), files[art['clip']])
+    need(data['samples'][0]['frame'] == 0 and data['samples'][-1]['frame'] < count,
+         'camera samples must start at zero and exist in the clip')
+    if landmarks:
+        need(viewport == data['backdrop']['viewport_px'], 'camera viewport differs from video')
+    criteria = CHECKS + (('background',) if landmarks else ())
     if spec['format'] == hd2d.PROFILE:
         criteria += hd2d.CRITERIA
         on, off = bind(art['effects_on']), bind(art['effects_off'])
         need(files[art['effects_on']] != files[art['effects_off']], 'identical HD-2D frames')
-        hd2d.compare(local(root,art['clip']), on, off, data['hd2d']['frame'])
+        hd2d.compare(local(root,art['clip']), on, off, data['hd2d'])
     snapshot = hashlib.sha256(json.dumps(files, sort_keys=True).encode()).hexdigest()
     result = dict(snapshot=snapshot, warnings=warnings, criteria=criteria, author=art['author'],
                   intent=spec, build=art['build'], clip=art['clip'])
     if prepare:
-        return result
+        return dict(result, reference=book['key'], visible=visible)
     review_path = local(root, art['review'])
     review = read(review_path)
     rid = review['reviewer']
@@ -248,6 +277,10 @@ def inspect(root, name, production=False, prepare=False):
     need(review['model'] == 'gpt-6-luna' and review['fork_turns'] == 'none', 'need fresh Luna review')
     need(review['snapshot'] == snapshot, 'art review is stale')
     need(review['status'] == 'pass' and review['blockers'] == [], 'unresolved art blockers')
+    first = review['first_read']
+    need(text(first['light_and_scale'], 20) and text(first['weakest_join'], 20)
+         and first['light_and_scale'] != first['weakest_join'] and first['mismatches'] == [],
+         'need independent clip observations without unresolved mismatches')
     for key in ('format','projection','view'):
         need(review['observed'][key] == spec[key], 'observed ' + key + ' contradicts brief')
     notes = [review['notes'][key] for key in criteria]
@@ -257,8 +290,9 @@ def inspect(root, name, production=False, prepare=False):
     seen = set(review['frames'])
     need(all(type(i) is int for i in seen) and seen <= sampled and len(seen) >= 3 and max(seen) == max(sampled)
          and min(seen) == min(sampled), 'review first, action and outcome samples')
+    scene.review(review['assets'], visible, seen)
     if spec['format'] == hd2d.PROFILE:
-        need(data['hd2d']['frame'] in seen, 'review the matched lighting and focus frames')
+        need(data['hd2d']['frame'] in seen, 'review the matched lighting frames')
     result.update(reviewer=rid, review_sha256=digest(review_path), frames=sorted(seen))
     return result
 
@@ -269,8 +303,13 @@ if __name__ == '__main__':
     p.add_argument('root', type=Path)
     p.add_argument('art')
     p.add_argument('--production', action='store_true')
+    p.add_argument('--board', type=Path, help='create a new offline HTML inspection board during prepare')
     args = p.parse_args()
     try:
-        print(json.dumps(inspect(args.root, args.art, args.production, args.command == 'prepare'), indent=2))
+        result = inspect(args.root, args.art, args.production, args.command == 'prepare')
+        if args.board:
+            need(args.command == 'prepare', 'use --board with prepare')
+            board.write(args.board, args.root, result)
+        print(json.dumps(result, indent=2))
     except ERRORS as exc:
         p.error(f'art blocked: {exc}')

@@ -84,6 +84,9 @@ def check(doc, root):
         if row.get("kind") != "technical":
             try:
                 receipt=art_gate.inspect(root, row["art"], production=True)
+                pinned = doc.get("style_sha256")
+                if not isinstance(pinned,str) or not SHA.fullmatch(pinned) or receipt["intent"]["style_sha256"] != pinned:
+                    bad(i,"does not match the approved project style book")
                 if receipt["build"] != row["artifact_path"]:
                     bad(i,"art inspection covers another artifact")
                 if receipt["reviewer"] in visual_reviewers:

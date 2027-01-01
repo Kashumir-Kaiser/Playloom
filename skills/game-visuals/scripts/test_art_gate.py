@@ -1,5 +1,6 @@
 """Offline contract tests. No network, model, or generated files required."""
 import json
+import subprocess
 import tempfile
 import unittest
 from pathlib import Path
@@ -7,10 +8,11 @@ from unittest.mock import patch
 
 import art_gate as gate
 import forge_bridge as bridge
+from test_backdrop import fixture
 
 
 def spec(fmt='3d', view='third-person', proj='perspective'):
-    return dict(format=fmt, view=view, projection=proj, style='pixel', kind=fmt)
+    return dict(format=fmt, view=view, projection=proj, style='pixel', kind=fmt,style_sha256='c'*64)
 
 
 def trace(fmt='3d', proj='perspective'):
@@ -28,6 +30,22 @@ class Views(unittest.TestCase):
         for fmt, view, proj in [('2d','side','orthographic'),('2.5d','oblique','perspective'),
                                 ('3d','third-person','perspective')]:
             gate.camera(spec(fmt,view,proj), trace(fmt,proj))
+
+    def test_hd2d_is_layered(self):
+        s=spec('hd-2d','side','orthographic')
+        d=trace('hd-2d','orthographic')
+        d['samples'][0]['light']=0
+        d['samples'][1]['light']=1
+        d.update(hd2d=dict(frame=60,pixel_sampling='nearest',light_before=0,light_after=1,
+                           regions=dict(hero=[.1,.1,.1,.2],receiver=[.3,.2,.2,.2],control=[.6,.2,.1,.2])))
+        d.pop('geometry')
+        gate.camera(s,d)
+        with self.assertRaises(ValueError):
+            gate.camera(s,dict(d,geometry={'staticTriangles':24}))
+        with self.assertRaises(ValueError):
+            gate.camera(s,dict(d,world='mesh'))
+        with self.assertRaises(ValueError):
+            gate.intent(dict(s,projection='perspective'))
 
     def test_wrong_geometry(self):
         for field, value in [('world','layers'),('actor','sprite'),('format','2d'),
@@ -84,22 +102,52 @@ class Views(unittest.TestCase):
 
 
 class Evidence(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        cls.video = subprocess.check_output(['ffmpeg','-v','error','-f','lavfi','-i',
+            'testsrc2=size=800x400:rate=30','-frames:v','120','-c:v','mpeg4','-f','matroska','-'])
+
     def setUp(self):
         temp=tempfile.TemporaryDirectory()
         self.addCleanup(temp.cleanup)
         self.root=Path(temp.name)
         for name in ('video','game','input','profile','asset','model','master'):
             (self.root/name).write_text(name)
-        self.write('camera',trace())
+        (self.root/'video').write_bytes(self.video)
+        _, camera = fixture()
+        camera.update(format='3d', projection='perspective', world='mesh', actor='mesh',
+                      geometry=dict(staticTriangles=100, dynamicTriangles=12),
+                      occlusion='Gate passes in front of the runner.')
+        for row, frame in zip(camera['samples'], (0,60,119)):
+            row.update(frame=frame,hero=[0,0,-1],near_px=20,far_px=10,
+                       draws=dict(gate=[.35,.25,.14,.5],castle=[.5,.35,.12,.3],
+                                  hero=[.45,.6,.1,.3],sky=[0,0,1,.2]))
+        self.write('camera',camera)
+        (self.root/'reference.ppm').write_bytes(b'P6\n64 36\n255\n' + bytes(range(256))*27)
+        book=dict(style='pixel', key='reference.ppm', key_sha256=gate.digest(self.root/'reference.ppm'),
+                  palette=dict(light='#FDD590',shadow='#2A3344',accent='#FF8920'))
+        for k in ('design','scale','edges','materials','lighting','depth','ui_fx'):
+            book[k]=k+' concrete art direction fixture'
+        self.write('book',book)
         self.art=dict(stage='demo',author='one',intent=spec(),camera='camera',clip='video',
                       build='game',geometry_source='model',assets=['asset'],references=['master'],
                       review='review',raster=False,source_credit='original model',replay='input',profile='profile',placeholders=False,
                       approval=dict(source='director:test',status='approved',
                                     sha256=[gate.digest(self.root/'master')]))
+        self.art['intent'].update(stylebook='book',style_sha256=gate.digest(self.root/'book'))
+        self.art['references'].append(book['key'])
+        self.art['approval']['sha256'].append(book['key_sha256'])
+        self.art['inventory']={k:dict(role=role,sources=[source]) for k,role,source in
+                               [('hero','actor','model'),('gate','surface','model'),
+                                ('castle','scenery','asset'),('sky','sky','game')]}
         self.write('art',self.art)
         self.review=dict(reviewer='two',model='gpt-6-luna',fork_turns='none',status='pass',
+                         first_read=dict(light_and_scale='Small figures lit from upper left.',
+                                         weakest_join='Stone posts meet river foam below.',mismatches=[]),
                          observed=spec(),frames=[0,60,119],blockers=[],
-                         notes={k:k+' independent synthetic fixture' for k in gate.CHECKS})
+                         notes={k:k+' independent synthetic fixture' for k in (*gate.CHECKS,'background')},
+                         assets={k:dict(frame=60,fit='pass',appearance=k+' synthetic appearance fixture',
+                                        integration=k+' synthetic integration fixture') for k in self.art['inventory']})
         self.freeze()
 
     def write(self,name,data):
@@ -111,6 +159,63 @@ class Evidence(unittest.TestCase):
 
     def test_approved(self):
         self.assertEqual(gate.inspect(self.root,'art')['reviewer'],'two')
+
+    def test_unmapped_assets(self):
+        for field in ('asset','game','model'):
+            with self.subTest(field=field):
+                for group in self.art['inventory'].values():
+                    if field in group['sources']:
+                        group['sources']=['asset' if field != 'asset' else 'game']
+                self.write('art',self.art)
+                with self.assertRaisesRegex(ValueError,'unmapped'):
+                    self.freeze()
+                self.set_inventory()
+
+    def set_inventory(self):
+        for name,src in dict(hero='model',gate='model',castle='asset',sky='game').items():
+            self.art['inventory'][name]['sources']=[src]
+
+    def test_missing_visible_group(self):
+        self.art['inventory']['ripple']=dict(role='fx', sources=['game'])
+        self.write('art', self.art)
+        with self.assertRaisesRegex(ValueError,'no in-scene sample'):
+            self.freeze()
+
+    def test_samples_must_exist_in_video(self):
+        camera=gate.read(self.root/'camera')
+        camera['samples'][-1]['frame']=120
+        self.write('camera',camera)
+        with self.assertRaisesRegex(ValueError,'exist in the clip'):
+            self.freeze()
+
+    def test_misplaced_probe(self):
+        camera=gate.read(self.root/'camera')
+        camera['samples'][0]['draws']['castle']=[.1,.1,.1,.1]
+        self.write('camera',camera)
+        with self.assertRaisesRegex(ValueError,'probe misses'):
+            self.freeze()
+
+    def test_missing_or_duplicated_observation(self):
+        for wrong in [dict(frame=22),dict(fit='fail'),dict(appearance='great'),
+                      dict(integration=self.review['assets']['hero']['integration'])]:
+            assets=self.review['assets'].copy()
+            assets['gate']=dict(assets['gate'],**wrong)
+            self.write('review',dict(self.review,assets=assets))
+            with self.subTest(wrong=wrong), self.assertRaises(ValueError):
+                gate.inspect(self.root,'art')
+        self.write('review',dict(self.review,assets={}))
+        with self.assertRaisesRegex(ValueError,'each visible asset'):
+            gate.inspect(self.root,'art')
+
+    def test_common_book(self):
+        a=self.art['intent']
+        b=dict(a,format='2d',kind='2d',view='side',projection='orthographic')
+        gate.briefs('visual_dimension',['A','B'],dict(A=a,B=b))
+        with self.assertRaisesRegex(ValueError,'style_sha256'):
+            gate.briefs('visual_dimension',['A','B'],dict(A=a,B=dict(b,style_sha256='f'*64)))
+        (self.root/'book').write_text((self.root/'book').read_text()+' ')
+        with self.assertRaisesRegex(ValueError,'style book changed'):
+            self.freeze()
 
     def test_production_approval(self):
         self.art['stage']='production'
@@ -124,18 +229,19 @@ class Evidence(unittest.TestCase):
 
     def test_bad_review(self):
         for k,v in [('reviewer','one'), ('model','other'),('status','fail'), ('fork_turns','all'),
-                    ('blockers',['slides']), ('observed',spec(view='side')), ('frames',[0,60]),
-                    ('notes',dict.fromkeys(gate.CHECKS,'all of these look great'))]:
+                    ('first_read',dict(self.review['first_read'],mismatches=['floating pier'])),('blockers',['slides']), ('observed',spec(view='side')), ('frames',[0,60]),
+                    ('notes',dict.fromkeys((*gate.CHECKS,'background'),'all of these look great'))]:
             self.write('review',dict(self.review,**{k:v}))
             with self.subTest(field=k), self.assertRaises(ValueError):
                 gate.inspect(self.root,'art')
 
     def test_changes(self):
         for name in ('asset','input','game','video','master','model','profile'):
+            original=(self.root/name).read_bytes()
             (self.root/name).write_text('changed')
             with self.subTest(name=name), self.assertRaises(ValueError):
                 gate.inspect(self.root,'art')
-            (self.root/name).write_text(name)
+            (self.root/name).write_bytes(original)
 
     def test_placeholder_and_path(self):
         for field,value in [('placeholders',True),('build',str(self.root/'game')),
