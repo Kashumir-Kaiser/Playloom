@@ -2,6 +2,10 @@
 
 Adopt a project-specific real-app verification workflow patterned after [Lauren Tan's pstack setup](https://github.com/lgs/lauren-plugins/blob/main/pstack/docs/guide/01-setup.md), not just abstract unit tests. For each feature, record what the player sees, controllable input/state, reproducible fixture, expected visible effect, data/state invariant, evidence path, cleanup, and falsifying counterexample. A green CI alone is not gameplay verification.
 
+## Lock the intended method
+
+Map each requirement to the actual entry point, fixture, assertion, negative control, approved runner, target and observable result. Compare against an independently worked answer. For optimizations lock a full benchmark and correctness oracle. Plan the [production checks](../../game-production/references/verification.md) before implementation. Missing prerequisites, skipped checks, alternate paths and unsupported proofs remain blocked. Keep prototype observations separate from production acceptance.
+
 ## Test layers and scope
 
 - Requirement/contract: approved design IDs and authority; valid and invalid inputs; dependency graph and extension fitness tests.

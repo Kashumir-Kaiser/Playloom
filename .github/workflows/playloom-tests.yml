@@ -1,0 +1,22 @@
+name: Playloom tests
+on: [push, pull_request]
+permissions:
+  contents: read
+
+jobs:
+  suite:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          persist-credentials: false
+      - name: Install media tools
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y ffmpeg
+      - name: Run every approved test
+        env:
+          PLAYLOOM_TEST_SOURCE_SHA256: 37ffe45d690d6e11d59bf19183f1807e7205724a1881885c71f16209c62471ee
+          PLAYLOOM_TEST_IDS_SHA256: 07bb66399f7ba5b4d6b0901e8c6dc1f8a8b485e014df1ce351f3a76321bb73d0
+        run: python3 -I -B tools/test_playloom.py

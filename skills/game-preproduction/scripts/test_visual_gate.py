@@ -65,8 +65,10 @@ class VisualGate(unittest.TestCase):
     def test_absent_tool(self, _):
         self.assertIn('ffprobe', self.issues()[0])
 
-    @unittest.skipUnless(shutil.which('ffmpeg') and shutil.which('ffprobe'), 'media tools unavailable')
     def test_real_clips(self):
+        self.assertTrue(shutil.which('ffmpeg'), 'FFmpeg required')
+        self.assertTrue(shutil.which('ffprobe'), 'FFprobe required')
+
         def render(name, image, frames):
             subprocess.run(['ffmpeg', '-v', 'error', '-y', '-f', 'lavfi', '-i',
                             image + ':size=96x64:rate=30', '-frames:v', str(frames),

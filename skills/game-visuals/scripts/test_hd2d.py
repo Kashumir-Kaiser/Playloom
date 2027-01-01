@@ -58,8 +58,8 @@ def video(path, frames):
 
 
 class HD2D(unittest.TestCase):
-    @unittest.skipUnless(shutil.which('ffmpeg'), 'FFmpeg required')
     def test_board_from_real_frames(self):
+        self.assertTrue(shutil.which('ffmpeg'), 'FFmpeg required')
         with tempfile.TemporaryDirectory() as tmp:
             root=Path(tmp)
             write_png(root/'key.png',image('on'))
@@ -105,8 +105,8 @@ class HD2D(unittest.TestCase):
             with self.subTest(updates=updates), self.assertRaises(ValueError):
                 hd2d.validate(settings(**updates), samples)
 
-    @unittest.skipUnless(shutil.which('ffmpeg'), 'FFmpeg required')
     def test_decoded_local_light(self):
+        self.assertTrue(shutil.which('ffmpeg'), 'FFmpeg required')
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)
             for mode in ('on','off','global','overlay','hero_only'):
@@ -125,8 +125,8 @@ class HD2D(unittest.TestCase):
                         video(candidate, [image('off'),image(on)])
                     hd2d.compare(candidate, root/(on+'.png'), root/(off+'.png'), settings(frame=frame))
 
-    @unittest.skipUnless(shutil.which('ffmpeg'), 'FFmpeg required')
     def test_local_video_mismatch_and_blank(self):
+        self.assertTrue(shutil.which('ffmpeg'), 'FFmpeg required')
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)
             on, off, blank = [root/(n+'.png') for n in ('on','off','blank')]

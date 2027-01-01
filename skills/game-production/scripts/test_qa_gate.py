@@ -15,15 +15,15 @@ class Gate(unittest.TestCase):
         self.t=tempfile.TemporaryDirectory()
         self.root=Path(self.t.name);self.addCleanup(self.t.cleanup)
         for fname in ("catalog.txt","acceptance.txt","technical.txt","isolation.txt","player.txt","capture.txt","parent.txt"):
-            (self.root/fname).write_text("synthetic fixture")
-        self.doc={"schema_version":1,"style_sha256":"a"*64,"model_policy":{"requested_label":"Luna 6.0","resolved_model_id":"synthetic-model-fixture","catalog_evidence":"catalog.txt"},
+            (self.root/fname).write_text("Unit test data for "+fname)
+        self.doc={"schema_version":2,"style_sha256":"a"*64,"model_policy":{"requested_label":"Luna 6.0","resolved_model_id":"synthetic-model-fixture","catalog_evidence":"catalog.txt"},
                   "expected_deliverables":["HUD-1","FEAT-1"],"deliverables":[]}
         for name,kind,deps in (("HUD-1","hud",[]),("FEAT-1","feature",["HUD-1"])):
             file=name+".bin";(self.root/file).write_bytes(name.encode())
             sha=hashlib.sha256(name.encode()).hexdigest()
             dep_hashes={x:next(y["artifact_sha256"] for y in self.doc["deliverables"] if y["id"]==x) for x in deps}
             row={"id":name,"art":name,"kind":kind,"status":"passed","artifact_path":file,"artifact_sha256":sha,
-                 "acceptance_evidence":"acceptance.txt","technical_evidence":"technical.txt","dependencies":deps,
+                 "acceptance_evidence":"acceptance.txt","dependencies":deps,
                  "attempts":[{"reviewer_run_id":"fixture-"+name,"actual_model_id":"synthetic-model-fixture",
                               "context_mode":"fresh_no_parent_history","spawn_parameters":{"fork_turns":"none"},"contaminated":False,"artifact_sha256":sha,
                               "dependency_digests":dep_hashes,"observed_real_artifact":True,"status":"passed",
@@ -63,6 +63,26 @@ class Gate(unittest.TestCase):
     def test_complete(self):self.assertEqual(self.issues(),[])
     def test_missing(self):
         self.doc["deliverables"].pop();self.expect_issue("missing expected deliverable")
+    def test_legacy_log(self):
+        self.row()["technical_evidence"]="technical.txt"
+        self.expect_issue("legacy test logs")
+
+    def test_placeholder_review(self):
+        (self.root/"player.txt").write_text("TODO")
+        self.expect_issue("player_report absent or placeholder")
+
+    def test_transitive_review(self):
+        import copy
+        row=copy.deepcopy(self.row(1))
+        row.update(id="FX",kind="technical",dependencies=["FEAT-1"])
+        receipt=row["attempts"][0]
+        receipt.update(reviewer_run_id="r3",dependency_digests={"FEAT-1":self.row(1)["artifact_sha256"]})
+        self.doc["expected_deliverables"].append("FX")
+        self.doc["deliverables"].append(row)
+        self.expect_issue("dependency digests are stale")
+        receipt["dependency_digests"]["HUD-1"]=self.row()["artifact_sha256"]
+        self.assertEqual(self.issues(),[])
+
     def test_empty_expected(self):
         self.doc["expected_deliverables"]=[];self.expect_issue("expected deliverable list empty")
     def test_pending(self):

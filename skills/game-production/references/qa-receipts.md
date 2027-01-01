@@ -1,17 +1,17 @@
 # QA registry and evidence contract
 
-Copy [qa-registry-template.json](../assets/qa-registry-template.json) into the project's planning/evidence folder. Track every named deliverable at the time it is planned. `expected_deliverables` must match the current feature/asset inventory, including new features, individual independently approved assets, UI and HUD. The parent updates both from the approved work; no deleting expected entries to pass the gate. Dependencies use deliverable IDs. A digest is the SHA-256 of the exact immutable artifact or manifest covering its constituent files; a source revision alone cannot replace it.
+Copy [qa-registry-template.json](../assets/qa-registry-template.json) into a disposable frozen candidate root alongside the production sources, build, fixtures and evidence. Use schema version 2 and [the approved execution policy](verification.md). Track every named deliverable at the time it is planned. `expected_deliverables` must match the current feature/asset inventory, including new features, individual independently approved assets, UI and HUD. The parent updates both from the approved work; no deleting expected entries to pass the gate. Dependencies use deliverable IDs. A digest is the SHA-256 of the exact immutable artifact or manifest covering its constituent files; a source revision alone cannot replace it.
 
 Set the registry’s `style_sha256` to the approved [style book](../../game-visuals/references/scene.md) digest from discovery or the approved project record. Changing that standard requires approval and fresh inspections. Every feature, visual asset, animation, UI or HUD row requires an `art` path to a [production art file](../../game-visuals/references/evidence.md). Use `technical` for work without a visible surface. The creator, independent art reviewer and blind player must be separate. Keep art reports away from blind players.
 
 Each row includes
 - id, kind (feature, asset, animation, ui, hud, technical), required model ID confirmed from actual host catalog for Luna 6.0 (or explicit approved change stored separately).
 - current artifact SHA-256, human/private acceptance evidence, dependency IDs and disposition.
-- technical evidence (fresh actual-run test output), reviewer attempts chronologically (unique reviewer run ID, actual model, explicit no-history spawn parameters, context mode, contamination flag, artifact digest, status, player report file and screenshot/clip/input trace file). Mark the last attempt passed only after parent compared it against private acceptance and reconciled findings. The raw reviewer report is archived unchanged; separate parent reconciliation included.
-- On changes, update current artifact digest when output or dependencies may differ; invalidate all affected rows even if their own source didn't change. Pending is not complete. Keep old attempts as history; last receipt must match current digest and be from a new reviewer. Record a dependency snapshot mapping dependency IDs to exact digests reviewed by this run.
+- reviewer attempts chronologically (unique reviewer run ID, actual model, explicit no-history spawn parameters, context mode, contamination flag, artifact digest, status, player report file and screenshot/clip/input trace file). Mark the last attempt passed only after parent compared it against private acceptance and reconciled findings. The raw reviewer report is archived unchanged; separate parent reconciliation included.
+- On changes, update current artifact digest when output or dependencies may differ; invalidate all affected rows even if their own source didn't change. Pending is not complete. Keep old attempts as history; last receipt must match current digest and be from a new reviewer. Record a dependency snapshot mapping every direct and transitive dependency ID to its exact reviewed digest.
 - Use existing relative evidence files below registry directory; hashes and provenance should be recorded in them. Registry may refer to shared evidence only if file covers the particular row; the parent checks this. The script validates structure, paths, scope, mode, model, current revision and reviewer uniqueness; it cannot determine whether claims are true or screenshot content meets the spec.
 
-If a reviewer cannot use a feature or cannot access the correct runtime, save observation/report, mark blocked or failed, and don't ship. No hidden exception that converts blocked to passed. If user expressly changes QA policy, record their authorization and revise the declared requirements, never imply checks ran when they did not. No blanket bypass via generic user approval.
+If a reviewer cannot use a feature or cannot access the correct runtime, save observation/report, mark blocked or failed, and don't ship. No hidden exception that converts blocked to passed. A changed scope requires a new independently approved policy and full rerun. Preserve failed attempts.
 
 ### Concrete shape of a completed registry entry (illustrative)
 
@@ -24,7 +24,6 @@ If a reviewer cannot use a feature or cannot access the correct runtime, save ob
   "artifact_path": "builds/HUD-001.zip",
   "artifact_sha256": "<64-character actual SHA-256>",
   "acceptance_evidence": "private/HUD-001-acceptance.md",
-  "technical_evidence": "technical/HUD-001-checks.txt",
   "dependencies": [],
   "attempts": [{
     "reviewer_run_id": "<actual unique agent identifier>",

@@ -37,4 +37,10 @@ A [scene reference](skills/game-visuals/references/scene.md) guides every asset 
 
 Each comparison locks the proposed view before rendering. A missing, rejected or changed option blocks the selection question until it has a reviewed four-second gameplay clip.
 
+## Verify a change
+
+Run `python3 -I -B tools/test_playloom.py` from this repository for the complete Playloom suite. Missing tools, test selection, skipped cases and unexpected results stop the run.
+
+For an actual game, [lock the tests and proof obligations](skills/game-production/references/verification.md) before implementation. The production checker runs the exact approved methods against a frozen build. Every owned function needs a checked contract. Version 1 registries and saved test logs cannot authorize completion.
+
 [Optional project instructions](AGENTS-routing-snippet.md) · [MIT License](LICENSE) · [Kaiser](https://github.com/Kashumir-Kaiser)

@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Mechanical gate for immutable, fresh-context QA receipts. No autonomous actions."""
+"""Verify review receipts, then execute the approved checks on a frozen candidate."""
 import argparse
 import hashlib
 import json
@@ -7,8 +7,10 @@ import re
 import sys
 from pathlib import Path
 
-sys.path.insert(0, str(Path(__file__).resolve().parents[2] / 'game-visuals' / 'scripts'))
+SCRIPTS = Path(__file__).resolve().parent
+sys.path[:0] = [str(SCRIPTS),str(SCRIPTS.parents[1] / 'game-visuals' / 'scripts')]
 import art_gate
+import strict_checks
 
 KINDS = {"feature", "asset", "animation", "ui", "hud", "technical"}
 SHA = re.compile(r"^[0-9a-f]{64}$")
@@ -30,10 +32,40 @@ def digest(path):
             h.update(chunk)
     return h.hexdigest()
 
+def evidence(root, path):
+    p = safe_file(root, path)
+    if not p:
+        return False
+    # Reject obvious substitutes. The independent reviewer still authenticates the contents.
+    with p.open('rb') as stream:
+        raw = stream.read(8192)
+    if not raw.strip():
+        return False
+    try:
+        text = raw.decode('utf-8').strip()
+    except UnicodeDecodeError:
+        return True  # actual media is checked by the corresponding reviewer
+    return not re.search(r'(?i)^(?:synthetic|placeholder|dummy|mock|todo|fixme|tbd|stub|skipped|pending)\b|^(?:pass(?:ed)?|ok|n/a|[.]+|<[^>]*>)$',text)
+
+
+def dependency_snapshot(rows, item):
+    pending = list(rows[item].get("dependencies", []))
+    result = {}
+    while pending:
+        dep = pending.pop()
+        if isinstance(dep,str) and dep in rows and dep not in result:
+            result[dep] = rows[dep].get("artifact_sha256")
+            more = rows[dep].get("dependencies")
+            if isinstance(more,list):
+                pending.extend(more)
+    return result
+
+
 def check(doc, root):
+    """Internal receipt validation only. Only the complete CLI run can issue a pass."""
     errors=[]
     def bad(label, reason): errors.append(f"{label}: {reason}")
-    if not isinstance(doc,dict) or doc.get("schema_version")!=1:
+    if not isinstance(doc,dict) or type(doc.get("schema_version")) is not int or doc.get("schema_version")!=2:
         return ["registry: invalid schema_version or root"]
     policy=doc.get("model_policy",{})
     if not isinstance(policy,dict):
@@ -42,11 +74,11 @@ def check(doc, root):
     label=policy.get("requested_label")
     if label!="Luna 6.0":
         # A replacement is only documented, never inferred. Human verifies approval.
-        if not (isinstance(label,str) and label and safe_file(root,policy.get("explicit_user_model_change_evidence"))):
+        if not (isinstance(label,str) and label and evidence(root,policy.get("explicit_user_model_change_evidence"))):
             bad("model","requested model is not Luna 6.0 and explicit user change evidence is absent")
     if not isinstance(model,str) or not model.strip():
         bad("model","exact model ID not resolved")
-    if not safe_file(root,policy.get("catalog_evidence")):
+    if not evidence(root,policy.get("catalog_evidence")):
         bad("model","model availability evidence absent")
     expected=doc.get("expected_deliverables")
     items=doc.get("deliverables")
@@ -79,8 +111,10 @@ def check(doc, root):
             bad(i,"immutable artifact or complete manifest missing")
         elif sha!=digest(artifact):
             bad(i,"artifact bytes do not match current digest")
-        for f in ("acceptance_evidence","technical_evidence"):
-            if not safe_file(root,row.get(f)): bad(i,f"{f} absent")
+        if "technical_evidence" in row:
+            bad(i,"legacy test logs cannot authorize a pass")
+        if not evidence(root,row.get("acceptance_evidence")):
+            bad(i,"acceptance_evidence absent or placeholder")
         if row.get("kind") != "technical":
             try:
                 receipt=art_gate.inspect(root, row["art"], production=True)
@@ -96,14 +130,13 @@ def check(doc, root):
             except art_gate.ERRORS as exc:
                 bad(i,f"visual inspection blocked ({exc})")
         deps=row.get("dependencies",[])
-        dep_expected={}
+        dep_expected=dependency_snapshot(by_id, i) if isinstance(deps, list) else {}
         if not isinstance(deps,list) or any(not isinstance(x,str) for x in deps) or len(set(deps))!=len(deps):
             bad(i,"invalid dependency list");deps=[]
         for dep in deps:
             if dep==i or dep not in by_id:
                 bad(i,f"invalid dependency {dep}")
             else:
-                dep_expected[dep]=by_id[dep].get("artifact_sha256")
                 if by_id[dep].get("status")!="passed": bad(i,f"dependency {dep} not passed")
         attempts=row.get("attempts")
         if not isinstance(attempts,list) or not attempts:
@@ -136,7 +169,7 @@ def check(doc, root):
         if last.get("dependency_digests")!=dep_expected: bad(i,"reviewed dependency digests are stale or missing")
         if last.get("observed_real_artifact") is not True: bad(i,"no actual play/asset observation")
         for f in ("isolation_evidence","player_report","observation_evidence","parent_reconciliation"):
-            if not safe_file(root,last.get(f)): bad(i,f"{f} absent")
+            if not evidence(root,last.get(f)): bad(i,f"{f} absent or placeholder")
     if (artists & visual_reviewers) or (seen_reviewers & (artists | visual_reviewers)):
         bad("registry","creator, visual reviewer and blind player roles must be separate")
     done=set(); visiting=set()
@@ -154,17 +187,19 @@ def check(doc, root):
     return errors
 
 def main():
-    p=argparse.ArgumentParser(description=__doc__)
-    p.add_argument("registry", type=Path)
-    args=p.parse_args()
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("registry", type=Path)
+    parser.add_argument("--policy", required=True, type=Path)
+    parser.add_argument("--output", required=True, type=Path)
+    args = parser.parse_args()
     try:
-        data=json.loads(args.registry.read_text(encoding="utf-8"))
-        errors=check(data,args.registry.parent)
-        print(json.dumps({"status":"blocked" if errors else "coverage_pass","issues":errors,
-                          "caution":"Structural evidence gate only. Parent verifies model, isolation, runtime and findings."},indent=2))
-        return 2 if errors else 0
-    except (OSError, ValueError, TypeError) as e:
-        print(json.dumps({"status":"error","error":str(e)}))
-        return 1
+        count = strict_checks.run(args.registry, args.policy, args.output, check)
+    except (OSError, ValueError, TypeError, KeyError, AttributeError, OverflowError, RecursionError) as exc:
+        print(json.dumps({"status":"blocked","error":str(exc)}))
+        return 2
+    print(json.dumps({"status":"passed","checks":count,"receipt":str(args.output/"receipt.json")}))
+    return 0
 
-if __name__=="__main__":sys.exit(main())
+
+if __name__=="__main__":
+    sys.exit(main())

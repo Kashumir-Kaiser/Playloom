@@ -53,7 +53,7 @@ Setup: install exact versions from authoritative sources; verify checksums/licen
 
 ## Formal verification and optimizer selection
 
-Start with a property, code boundary, semantics, proof scope and real failure risks. Tool choice follows language/logic, not tool count.
+Before selecting the stack, require a machine-checked contract for every project-owned production function. Include engine adapters and generated runtime logic. Verify the integration assumptions at the real boundary. Start with a property, code boundary, semantics, proof scope and real failure risks. Tool choice follows language/logic, not tool count.
 
 | Property | Candidates and limits |
 |---|---|

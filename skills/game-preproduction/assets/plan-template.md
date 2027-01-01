@@ -16,7 +16,7 @@ Matched scenario, candidate clips/playable artifacts, raw measurements, environm
 ## Architecture and contracts
 Domain/feature ownership map, dependency graph (modules/interfaces or equivalent), data schema, invariants, API/state authority, timing/precision, error/recovery, compatibility, extension points and examples.
 ## Verification and tooling
-Tool versions, setup/maintenance/doctor, actual-runtime verify skill, feature map, tests, proof scope, performance replay, fixtures, safety/quality gate and release checks.
+Pin tool versions, independent test authority, approved methods and negative controls, actual entry points, function inventory, per-function contracts, proof tools and trusted boundaries, target replays and release checks.
 ## Implementation DAG
 | Feature ID | Depends on | Owner | Scope | Acceptance and test | Evidence | Milestone | Risk |
 ## Risks and exclusions
