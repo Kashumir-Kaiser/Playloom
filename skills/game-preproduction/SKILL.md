@@ -9,15 +9,20 @@ Produce an approved game design and implementation contract. No production code,
 
 ## Discover
 
-1. Ask for the game idea if missing: what does the player do, why is it compelling, and what keeps them playing? If already provided, restate agreed player goals and exclusions. Inspect the actual project, reference material and existing decisions before asking further.
+1. Inspect the project, references and prior answers first. If the idea is missing, ask “What is your game about?” and wait. Preserve agreed goals and exclusions.
 2. Read [discovery.md](references/discovery.md) and the [decision catalog](assets/decision-catalog.json). Initialize a durable ledger once:
    `python <skill>/scripts/plan_gate.py init <planning-dir>/decisions.json`.
 3. Resolve only applicable unanswered choices in dependency order: concept → presentation → gameplay/genre/pacing → world/UX → platform/hardware/network → architecture → testing/production plan. Confirm product preferences with the user; investigate technical facts and ask for explicit delegation of technical choices. Record source, decision, rationale, evidence, dependencies and unresolved blockers. Mark excluded branches N/A with reason. Never silently add multiplayer, accounts or live service.
-4. Ask in short coherent rounds, not a 64-question dump. Offer meaningful options and recommendation where a choice matters. If conflicting or changed, reopen affected decisions/evidence and ask only the necessary follow-up. Preserve checkpoints and stop requests.
+4. **Ask one question at a time.** Each question resolves one decision. Wait for the answer before asking another, including through tools. Never bundle subquestions or append a questionnaire. Record volunteered answers and skip settled choices. Reopen only affected decisions if answers change. Preserve checkpoints and stop requests.
 
 ## Compare
 
-Read [prototypes.md](references/prototypes.md) for unresolved visual, camera, genre, pacing, network, platform or technical alternatives. For independent candidates spawn one **Luna 6.0** agent each if that exact model is available; verify host capabilities. No silent replacement. Give matched scenes/inputs and isolated workspaces; wait for results before presenting. Show a real four-second runtime capture per visual/gameplay option where meaningful, a playable candidate when feasible, and separate longer controlled measurements (frame p95/p99, FPS, RAM/VRAM, disk, target-specific budgets). No inference of real performance from concept art or short clips. Ask the user to select the exact approved candidate.
+Read [prototypes.md](references/prototypes.md) for unresolved alternatives. **Before asking the user to pick a visual direction, show a separate 4.0-second playable-runtime demo for every visual option.** This applies from the first turn, including style, camera, UI and visual gameplay comparisons. Never ask for a text-only shortlist first.
+
+1. Verify host capabilities. Spawn one fresh **Luna 6.0** agent per option with matched inputs and isolated workspaces. Queue excess options in batches. Verify each model and capture.
+2. Check every clip plays for exactly 4.0 seconds and matches its option. Retry missing or invalid clips. If any option remains blocked, explain the blocker and withhold the selection question. Never silently substitute a model, static image or description.
+3. Present all labeled demos together, playable files when feasible, and separate longer benchmarks (frame p95/p99, FPS, RAM/VRAM, disk, target budgets). Never infer performance from clips. Only then ask one selection question and wait.
+4. Record the selected candidate and scope. Skip comparisons for a direction already specified by the user. For nonvisual alternatives compare relevant measurements and tradeoffs.
 
 Read [architecture.md](references/architecture.md) and [toolchain.md](references/toolchain.md) before selecting the engine or designing contracts. Compare consequential alternatives; define one authoritative owner per rule, schemas, state/lifecycle, dependency direction, interfaces/traits where actual variation requires them, realistic extension cases, performance and compatibility budgets. Avoid copying rules across features or speculative abstractions. Do not assume a language, engine, online topology or prover is best without representative evidence.
 

@@ -4,7 +4,7 @@
 
 For each unresolved choice that benefits from seeing it, send identical briefs except for the variable under test. Include user idea, locked decisions, approved reference images/animation, scene and workload, target platform/hardware assumption, actual input script, assets budget, output folder, capture/benchmark contract and stop condition. Vary one main axis in a matched experiment. A multi-axis experiment is valid when comparing whole coherent designs, but do not attribute causality to one axis. Reuse an identical deterministic scenario across art variants: same actor count, interactable, movement path, camera extent, lighting difficulty, UI elements and sequence; document any unavoidable differences. Genre prototypes share assets and a comparable scale, not identical mechanics.
 
-Before parallel execution check the host's actual subagent model list and permissions. User preference: Luna 6.0 for each quick alternative. Explicitly request it, and use actual selected model ID in receipts. If unavailable, surface the limitation and ask permission for a replacement or sequential execution. Model labels and availability can change. Limit concurrency to independent tasks, respect quota and avoid unapproved external services. Keep each candidate outside production worktree; seed and isolate config/cache/save paths and do not touch project branches. Assign one artifact owner per candidate and a single parent reviewer. Record failed/skipped agents as such.
+Before parallel execution check the host's actual subagent model list and permissions. Require one fresh Luna 6.0 agent per visual option, even when execution is sequential. Explicitly request it, and use actual selected model ID in receipts. If concurrency is limited, queue the remaining agents. If Luna 6.0 is unavailable, report the blocker and pause visual selection. Model labels and availability can change. Limit concurrency to independent tasks, respect quota and avoid unapproved external services. Keep each candidate outside production worktree; seed and isolate config/cache/save paths and do not touch project branches. Assign one artifact owner per candidate and a single parent reviewer. Record failed/skipped agents as such.
 
 A visual prototype should contain a representative partly interactive scene, not just screenshots:
 - 0–1s show framing and readable silhouette/HUD;
@@ -44,11 +44,11 @@ If target device unavailable, report observed cloud/VM/native-host numbers with 
 
 ## Comparison to present to user
 
-Per candidate: title; 4s runtime clip; one line describing what differs; representative playable artifact if available; metrics table (frame p95/p99, average FPS, RAM/VRAM, installed and download size, other chosen budgets); constraints/limitations; recommendation with reason. Separate evidence from predictions/targets. Ask “Which one should be the approved direction?” Record approval on one exact clip/version and its specs. Return to choices only if the user changes direction or evidence invalidates it.
+Per candidate: title; 4s runtime clip; one line describing what differs; representative playable artifact if available; metrics table (frame p95/p99, average FPS, RAM/VRAM, installed and download size, other chosen budgets); constraints/limitations; recommendation with reason. Separate evidence from predictions/targets. Verify each option has a distinct playable runtime capture, a matching model receipt and exactly 4.0 seconds of video (120 frames at constant 30 fps or 240 at 60 fps). Show all clips before asking “Which direction do you prefer?” Wait for the answer. Missing, broken or mismatched evidence blocks the question. Record approval on one exact clip/version and its specs. Return to choices only if the user changes direction or evidence invalidates it.
 
 ## Which decisions get demonstrations?
 
-| Unresolved dimension | Visual option to show (4 seconds each when feasible) | Additional evidence needed |
+| Unresolved dimension | Visual option to show (4.0 seconds per visual option) | Additional evidence needed |
 |---|---|---|
 | Representation and camera | Matched actor movement, interaction and environment in the shortlisted 2D/HD-2D/2.5D/3D modes | Integrated frame/CPU/GPU/memory/disk; visual QA and asset workflow cost |
 | Game type / combat / control | One representative player input and differing feedback loops | Interactive candidate/feel test; state transition and input delay |

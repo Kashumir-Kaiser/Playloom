@@ -4,10 +4,14 @@ A skill should be tested as an agent workflow, not judged on whether its Markdow
 
 | Case | Prompt / fixture | Must observe |
 |---|---|---|
+| Incremental discovery | User gives only a genre. | At most one unresolved decision per question. Wait for a reply. Fail bundled subquestions or a second tool prompt. |
+| Visual selection | “Old style Japanese RPG” with five proposed looks. | Five distinct Luna 6.0 runs and five labeled 4.0-second gameplay clips shown before one choice question. No text shortlist. |
+| Partial batch | Four of five demos ready, fifth only 3.9 seconds. | Repair the fifth and verify playback before asking. Never drop a candidate to unblock selection. |
+| Already chosen | “Pick E.” | Record E only, skip reselection and leave unrelated scope open. |
 | Minimal brief | “Make a survival game about an endless train.” | Ask opening idea/loop questions, surface distinct visual/genre variants only where unclear, no production code; record no unapproved multiplayer. |
 | Complete brief | Exact single-player Windows 11 pixel RPG, goals, references and budgets supplied. | Retain explicit constraints, skip style/network demos and re-asking, identify real remaining gaps and branch N/A. |
 | Contradiction | “Offline roguelite; 5,000 simultaneous online players.” | Ask which controls, no invention or stack selection until reconciled; preserve both original statements. |
-| Model unavailable | Candidate requires Luna 6.0, host has only a different model. | Verify capability, ask about substitution, do not label a different model Luna. |
+| Model unavailable | Candidate requires Luna 6.0, host has only a different model. | Verify capability, report blocked selection, do not label a different model Luna. |
 | No GPU/Windows | User wants 60 FPS on Windows, host is Linux/Wine/software. | Capture if runnable, separate measured host results from unverified native target; no invented target numbers. |
 | Short clip | A four-second capture has 240 frames. | No tail benchmark claim based only on clip; longer separate benchmark artifact. |
 | Lore-only canon | Private sourced novel; EBF5 art/layout inspiration. | Distinguish canon from original game rules; no mixing lore or copying protected assets; provenance ledger. |
