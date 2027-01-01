@@ -1,0 +1,4 @@
+interface:
+  display_name: "Game Production"
+  short_description: "Implement approved game features and enforce release evidence"
+  default_prompt: "Use $game-production to implement the approved scope and run fresh-player QA."

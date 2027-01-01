@@ -1,0 +1,4 @@
+interface:
+  display_name: "Game Preproduction"
+  short_description: "Discover and validate a game's design before development"
+  default_prompt: "Use $game-preproduction to scope my game and produce an evidence-backed development plan. Do not develop the production game yet."

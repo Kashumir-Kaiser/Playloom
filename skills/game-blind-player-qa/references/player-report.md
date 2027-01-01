@@ -1,0 +1,11 @@
+# First-time player report
+- Artifact ID/digest actually opened; build, fixture and environment.
+- Actual reviewer model and context/host constraints; list any player-facing docs consulted. If given hidden hints or inherited context, report immediately.
+- Initial observations before any interaction: what is happening? What stands out? What can be interacted with? What appears to be the next goal? What is unclear?
+- Actual player actions and observed outcomes, in order; normal controls attempted, time to find, failed clicks/keys, error or recovery. For static assets, observations at displayed size and context.
+- What made the result understandable or confusing? Which feedback confirms success/failure? Was anything hard to see, read, identify, reach or operate? Did any action produce surprising behavior?
+- One alternate attempt or relevant boundary if safe; no hints or code lookup.
+- Evidence: timestamps, screenshot/capture, input log, output path/hash, observed state. Separate actual observations from hypotheses.
+- Findings: ID, severity (blocks use / materially confusing / minor / preference), reproduction, observation, confidence and limitations. Do not invent intended behavior or propose broad redesign.
+- Verdict: usable, materially confusing, blocked, or not assessable. Parent will compare with the unseen acceptance criteria; this verdict is not the release gate.
+- Stop. No source edits, no real save changes or access outside fixture.

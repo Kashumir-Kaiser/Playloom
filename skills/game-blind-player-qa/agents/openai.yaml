@@ -1,0 +1,4 @@
+interface:
+  display_name: "Blind Player QA"
+  short_description: "Assess a game as a genuinely fresh player"
+  default_prompt: "Use $game-blind-player-qa to test this immutable playable build without design context."

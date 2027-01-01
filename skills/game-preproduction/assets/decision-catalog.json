@@ -1,0 +1,579 @@
+{
+  "schema_version": 1,
+  "decisions": [
+    {
+      "id": "idea",
+      "group": "01_vision",
+      "question": "Describe the game in one sentence: player role, verbs, interesting problem, promised feeling.",
+      "kind": "product",
+      "allow_na": false,
+      "evidence_required": false
+    },
+    {
+      "id": "audience",
+      "group": "01_vision",
+      "question": "Target player, age/access considerations, skill level, language, use context and game references?",
+      "kind": "product",
+      "allow_na": false,
+      "evidence_required": false
+    },
+    {
+      "id": "pillars",
+      "group": "01_vision",
+      "question": "Three prioritized design pillars; what must never be sacrificed? What is explicitly not this game?",
+      "kind": "product",
+      "allow_na": false,
+      "evidence_required": false
+    },
+    {
+      "id": "reference_policy",
+      "group": "01_vision",
+      "question": "Which references are inspiration only, strict source canon, original additions, or excluded? What evidence is required?",
+      "kind": "product",
+      "allow_na": false,
+      "evidence_required": false
+    },
+    {
+      "id": "scope",
+      "group": "01_vision",
+      "question": "Release scope, MVP/vertical slice, full game, non-goals, size and time/resources/cost limits; what can be cut?",
+      "kind": "product",
+      "allow_na": false,
+      "evidence_required": false
+    },
+    {
+      "id": "success",
+      "group": "01_vision",
+      "question": "What makes this game worth playing? What behavior and evidence count as success at prototype, milestone and release?",
+      "kind": "product",
+      "allow_na": false,
+      "evidence_required": false
+    },
+    {
+      "id": "decision_policy",
+      "group": "01_vision",
+      "question": "Which product decisions must the user approve, what technical choices are delegated, prototype budget and model access?",
+      "kind": "product",
+      "allow_na": false,
+      "evidence_required": false
+    },
+    {
+      "id": "visual_dimension",
+      "group": "02_presentation",
+      "question": "Choose dimension and visual technique: flat 2D, HD 2D, isometric, sprites in 3D, 2.5D, stylized 3D, realistic 3D or hybrid. Approve reference four-second clip if unresolved.",
+      "kind": "product",
+      "allow_na": false,
+      "evidence_required": false
+    },
+    {
+      "id": "camera",
+      "group": "02_presentation",
+      "question": "Camera angle, projection, follow/zoom/rotation, visibility, depth and layer handling; fixed or player-controlled?",
+      "kind": "product",
+      "allow_na": false,
+      "evidence_required": false
+    },
+    {
+      "id": "art_direction",
+      "group": "02_presentation",
+      "question": "Palette, linework, pixel grid and native resolution, proportions, silhouettes, contrast, art fidelity, lighting, FX and reference exclusions.",
+      "kind": "product",
+      "allow_na": false,
+      "evidence_required": false
+    },
+    {
+      "id": "animation",
+      "group": "02_presentation",
+      "question": "Frame-by-frame, skeletal, procedural, mesh animation or hybrid; locomotion, combat, interactions, transitions, directions, timing and hit pose.",
+      "kind": "product",
+      "allow_na": false,
+      "evidence_required": false
+    },
+    {
+      "id": "ui_direction",
+      "group": "02_presentation",
+      "question": "HUD, menus, inventory, dialogue, tooltip, UI density, scaling, pause feedback; approved examples and layout guidelines.",
+      "kind": "product",
+      "allow_na": false,
+      "evidence_required": false
+    },
+    {
+      "id": "audio_direction",
+      "group": "02_presentation",
+      "question": "Music/no music, original/authorized sound sources, SFX, UI audio, VO, spatial mix, captions and mute options.",
+      "kind": "product",
+      "allow_na": false,
+      "evidence_required": false
+    },
+    {
+      "id": "visual_pipeline",
+      "group": "02_presentation",
+      "question": "Asset categories, production methods, tools, formats, quality gates, budget, ownership/licensing and provenance; no art default until approved.",
+      "kind": "technical",
+      "allow_na": false,
+      "evidence_required": true
+    },
+    {
+      "id": "genre",
+      "group": "03_gameplay",
+      "question": "Select primary genre and secondary mechanics: RPG, ARPG, turn-based, simulation, colony/management, survival, roguelite, strategy, puzzle, platformer, etc. Show meaningful contrasting prototypes if unresolved.",
+      "kind": "product",
+      "allow_na": false,
+      "evidence_required": false
+    },
+    {
+      "id": "core_loop",
+      "group": "03_gameplay",
+      "question": "Define 5–30s, minute, session and long-term loops: input, choice, challenge, outcome, reward, next action.",
+      "kind": "product",
+      "allow_na": false,
+      "evidence_required": false
+    },
+    {
+      "id": "game_rules",
+      "group": "03_gameplay",
+      "question": "Define allowed/forbidden actions, action costs, state transitions, authoritative rules, timing model and interactions.",
+      "kind": "product",
+      "allow_na": false,
+      "evidence_required": false
+    },
+    {
+      "id": "controls",
+      "group": "03_gameplay",
+      "question": "Keyboard/mouse/controller/touch, rebinding, input contexts, click vs direct movement, action queue, assists, latency and feedback.",
+      "kind": "product",
+      "allow_na": false,
+      "evidence_required": false
+    },
+    {
+      "id": "challenge",
+      "group": "03_gameplay",
+      "question": "Difficulty, combat/puzzle/simulation failure, recovery, skill expression, AI behavior, boss or obstacle cadence, fairness by design.",
+      "kind": "product",
+      "allow_na": false,
+      "evidence_required": false
+    },
+    {
+      "id": "combat_mode",
+      "group": "03_gameplay",
+      "question": "Combat: none, real-time, turn-based, hybrid, tactical, auto or other. What entities, targeting and timing apply?",
+      "kind": "product",
+      "allow_na": false,
+      "evidence_required": false
+    },
+    {
+      "id": "progression",
+      "group": "03_gameplay",
+      "question": "Progression axes, milestones, unlocks, power curve, caps, respec, branching, permanent and temporary progression.",
+      "kind": "product",
+      "allow_na": false,
+      "evidence_required": false
+    },
+    {
+      "id": "pacing",
+      "group": "03_gameplay",
+      "question": "First meaningful action; tutorial length; session/run length; first milestone, main completion, replay or endless horizon hours; offline time if any.",
+      "kind": "product",
+      "allow_na": false,
+      "evidence_required": false
+    },
+    {
+      "id": "economy",
+      "group": "03_gameplay",
+      "question": "Resources, acquisition/sinks, inventory, crafting, trade, rarity, currencies, reward rates, overflow, progression gates and balance strategy.",
+      "kind": "product",
+      "allow_na": true,
+      "evidence_required": false
+    },
+    {
+      "id": "failure_and_end",
+      "group": "03_gameplay",
+      "question": "Death, retry, permadeath, save/load, endings, victory, restart, prestige and replay loops; define what persists.",
+      "kind": "product",
+      "allow_na": false,
+      "evidence_required": false
+    },
+    {
+      "id": "simulation_time",
+      "group": "03_gameplay",
+      "question": "Clock, speed controls, simulation tick, pausing, offline catch-up, deterministic outcome policy, and what is simulated offscreen.",
+      "kind": "product",
+      "allow_na": false,
+      "evidence_required": false
+    },
+    {
+      "id": "difficulty_balance",
+      "group": "03_gameplay",
+      "question": "Choose tuning targets per phase, skill curve, progression speed, resource ratios, boundary examples and sensitivity tests.",
+      "kind": "product",
+      "allow_na": false,
+      "evidence_required": false
+    },
+    {
+      "id": "world_structure",
+      "group": "04_world_content",
+      "question": "World topology: fixed track, linear, hub/region, open world, repeated dungeon/floors, infinite/procedural, or other; meaningful alternate routes and transitions.",
+      "kind": "product",
+      "allow_na": false,
+      "evidence_required": false
+    },
+    {
+      "id": "map_generation",
+      "group": "04_world_content",
+      "question": "Authored vs procedural vs hybrid; seeds, chunk generation, persistence, collision/navigation, reachability and environmental changes.",
+      "kind": "product",
+      "allow_na": false,
+      "evidence_required": false
+    },
+    {
+      "id": "narrative",
+      "group": "04_world_content",
+      "question": "Story role, tone, perspective, dialogue/choices, quests, branching, source fidelity, spoilers, localisation and ending conditions.",
+      "kind": "product",
+      "allow_na": true,
+      "evidence_required": false
+    },
+    {
+      "id": "factions_npcs",
+      "group": "04_world_content",
+      "question": "NPC/faction/enemy/companion roles, behavior, schedules, relationship and interaction system vs incidental scenery.",
+      "kind": "product",
+      "allow_na": true,
+      "evidence_required": false
+    },
+    {
+      "id": "content_taxonomy",
+      "group": "04_world_content",
+      "question": "Item/ability/entity/quest/map definitions, tiers, IDs, tags, variants, distribution and authored quantity targets.",
+      "kind": "product",
+      "allow_na": false,
+      "evidence_required": false
+    },
+    {
+      "id": "content_scale",
+      "group": "04_world_content",
+      "question": "Expected count and simultaneous maximums: characters, objects, encounters, rooms, maps, inventories, quests, projectiles etc.",
+      "kind": "product",
+      "allow_na": false,
+      "evidence_required": false
+    },
+    {
+      "id": "world_state",
+      "group": "04_world_content",
+      "question": "Persistence scope and world change: opened doors, altered tiles, story skip, spawned events, visited areas, time effects.",
+      "kind": "product",
+      "allow_na": false,
+      "evidence_required": false
+    },
+    {
+      "id": "content_tools",
+      "group": "04_world_content",
+      "question": "Content authoring format, editor/validation, import pipeline, stable IDs, dependencies, localization and safe modding if relevant.",
+      "kind": "technical",
+      "allow_na": false,
+      "evidence_required": true
+    },
+    {
+      "id": "onboarding",
+      "group": "05_player_experience",
+      "question": "Learn by doing, tutorial/skip/help, first session, menus and end-of-session flow.",
+      "kind": "product",
+      "allow_na": false,
+      "evidence_required": false
+    },
+    {
+      "id": "accessibility",
+      "group": "05_player_experience",
+      "question": "Text size, contrast and color cues, subtitles, motion/flashes, input remapping, difficulty and essential non-audio cues.",
+      "kind": "product",
+      "allow_na": false,
+      "evidence_required": false
+    },
+    {
+      "id": "localization",
+      "group": "05_player_experience",
+      "question": "Languages, fonts and glyphs, pluralization, text expansion, RTL if needed, fallback and translation review.",
+      "kind": "product",
+      "allow_na": false,
+      "evidence_required": false
+    },
+    {
+      "id": "settings",
+      "group": "05_player_experience",
+      "question": "Graphics quality, fullscreen/windowing, resolution, controls, sound, accessibility, reset and presets.",
+      "kind": "product",
+      "allow_na": false,
+      "evidence_required": false
+    },
+    {
+      "id": "save_experience",
+      "group": "05_player_experience",
+      "question": "Manual/auto/slot/cloud saves, pause/resume, export/import, crash recovery, backward compatibility and deletion consent.",
+      "kind": "product",
+      "allow_na": false,
+      "evidence_required": false
+    },
+    {
+      "id": "distribution",
+      "group": "05_player_experience",
+      "question": "Private prototype, downloadable executable, storefront, browser, app store, public release, updater, offline launch, target markets.",
+      "kind": "product",
+      "allow_na": false,
+      "evidence_required": false
+    },
+    {
+      "id": "commercial",
+      "group": "05_player_experience",
+      "question": "Free/paid, DLC, advertising, microtransactions, no monetization, budget and operating costs; explicitly exclude unwanted features.",
+      "kind": "product",
+      "allow_na": false,
+      "evidence_required": false
+    },
+    {
+      "id": "platforms",
+      "group": "06_platform_network",
+      "question": "Target OS/platforms (Windows 11/10, Linux, macOS, Android, iOS, web, consoles); versions, x86/ARM, input/display, browsers, and exact primary platform(s).",
+      "kind": "product",
+      "allow_na": false,
+      "evidence_required": false
+    },
+    {
+      "id": "hardware",
+      "group": "06_platform_network",
+      "question": "Minimum/recommended/stretch hardware; CPU/GPU/VRAM/RAM/storage, resolution, FPS tier, power/thermal/data limits and representative test machine.",
+      "kind": "product",
+      "allow_na": false,
+      "evidence_required": false
+    },
+    {
+      "id": "network",
+      "group": "06_platform_network",
+      "question": "Choose offline, local same-device, LAN, peer-hosted, dedicated authoritative or hybrid. No online features by default.",
+      "kind": "product",
+      "allow_na": false,
+      "evidence_required": false,
+      "options": [
+        "offline",
+        "local",
+        "lan",
+        "p2p",
+        "dedicated",
+        "hybrid"
+      ]
+    },
+    {
+      "id": "privacy",
+      "group": "06_platform_network",
+      "question": "Offline data policy vs cloud/telemetry/accounts, data retention, consent, secrets, age-rating and compliance as applicable.",
+      "kind": "product",
+      "allow_na": false,
+      "evidence_required": false
+    },
+    {
+      "id": "budgets",
+      "group": "06_platform_network",
+      "question": "Approve hard vs stretch FPS, p95/p99 frame/tick/input, RAM/VRAM, disk/download, startup/loading/save time, bandwidth and host cost targets.",
+      "kind": "product",
+      "allow_na": false,
+      "evidence_required": false
+    },
+    {
+      "id": "platform_delivery",
+      "group": "06_platform_network",
+      "question": "Packaging, dependencies, signing, store requirements, patching, compatibility, rollback, CI target and offline installation test.",
+      "kind": "technical",
+      "allow_na": false,
+      "evidence_required": true
+    },
+    {
+      "id": "player_scale",
+      "group": "07_online",
+      "question": "Local players, expected/peak CCU, players per world/shard/lobby, dense hotspot cases, regions, bot load and growth targets.",
+      "kind": "product",
+      "allow_na": false,
+      "evidence_required": false,
+      "applies_if": {
+        "id": "network",
+        "one_of": [
+          "lan",
+          "p2p",
+          "dedicated",
+          "hybrid"
+        ]
+      }
+    },
+    {
+      "id": "topology",
+      "group": "07_online",
+      "question": "LAN discovery, invitations, dedicated vs listen host, authoritative simulation, client prediction/reconciliation, ownership and trust boundaries.",
+      "kind": "product",
+      "allow_na": false,
+      "evidence_required": false,
+      "applies_if": {
+        "id": "network",
+        "one_of": [
+          "lan",
+          "p2p",
+          "dedicated",
+          "hybrid"
+        ]
+      }
+    },
+    {
+      "id": "net_rules",
+      "group": "07_online",
+      "question": "Co-op/PvP, drop-in/out, host migration, matchmaking, sessions, disconnection/rejoin, late join, spectator/replay and crossplay if needed.",
+      "kind": "product",
+      "allow_na": false,
+      "evidence_required": false,
+      "applies_if": {
+        "id": "network",
+        "one_of": [
+          "lan",
+          "p2p",
+          "dedicated",
+          "hybrid"
+        ]
+      }
+    },
+    {
+      "id": "net_budget",
+      "group": "07_online",
+      "question": "Latency/jitter/loss, tick and send rates, bandwidth/p99 targets, server hardware and costs, route, NAT and game-state size.",
+      "kind": "product",
+      "allow_na": false,
+      "evidence_required": false,
+      "applies_if": {
+        "id": "network",
+        "one_of": [
+          "lan",
+          "p2p",
+          "dedicated",
+          "hybrid"
+        ]
+      }
+    },
+    {
+      "id": "net_ops",
+      "group": "07_online",
+      "question": "Deployment, persistence/backup, version compatibility, authentication, abuse/rate limits, cheats, moderation, telemetry and incident plan.",
+      "kind": "technical",
+      "allow_na": false,
+      "evidence_required": true,
+      "applies_if": {
+        "id": "network",
+        "one_of": [
+          "lan",
+          "p2p",
+          "dedicated",
+          "hybrid"
+        ]
+      }
+    },
+    {
+      "id": "net_harness",
+      "group": "07_online",
+      "question": "Reproducible real-client and simulated-client workload, seed, connection churn, hotspots, adversarial packet behavior, soak, fairness/conformance.",
+      "kind": "technical",
+      "allow_na": false,
+      "evidence_required": true,
+      "applies_if": {
+        "id": "network",
+        "one_of": [
+          "lan",
+          "p2p",
+          "dedicated",
+          "hybrid"
+        ]
+      }
+    },
+    {
+      "id": "engine_runtime",
+      "group": "08_architecture",
+      "question": "Compare plausible engines/custom runtime: representative integrated benchmark, target compatibility, asset pipeline, tooling, portability and maintainability.",
+      "kind": "technical",
+      "allow_na": false,
+      "evidence_required": true
+    },
+    {
+      "id": "language_runtime",
+      "group": "08_architecture",
+      "question": "Language choices per subsystem, boundary overhead, memory layout, release flags and profiling; justify mixed-language only on evidence.",
+      "kind": "technical",
+      "allow_na": false,
+      "evidence_required": true
+    },
+    {
+      "id": "system_ownership",
+      "group": "08_architecture",
+      "question": "Single capability owners, domain boundaries, state flow, dependency direction, stable public contracts and shared schema ownership.",
+      "kind": "technical",
+      "allow_na": false,
+      "evidence_required": true
+    },
+    {
+      "id": "data_model",
+      "group": "08_architecture",
+      "question": "Identity, schema, invariants, invalid inputs, arithmetic types/precision, serialization versions, error semantics, migration and replay rules.",
+      "kind": "technical",
+      "allow_na": false,
+      "evidence_required": true
+    },
+    {
+      "id": "extension_cases",
+      "group": "08_architecture",
+      "question": "Prove expected extension paths using representative new items, entities, quests and systems; existing operations extend without duplicate logic.",
+      "kind": "technical",
+      "allow_na": false,
+      "evidence_required": true
+    },
+    {
+      "id": "runtime_arch",
+      "group": "08_architecture",
+      "question": "Scene/component/ECS/data-oriented/OO/hybrid choice per subsystem, composition, interfaces or traits at genuine variation points.",
+      "kind": "technical",
+      "allow_na": false,
+      "evidence_required": true
+    },
+    {
+      "id": "concurrency",
+      "group": "08_architecture",
+      "question": "Threading/job scheduling/async model, lifetime/ownership, contention, ordering/determinism, cancellation, cleanup and failure behavior.",
+      "kind": "technical",
+      "allow_na": false,
+      "evidence_required": true
+    },
+    {
+      "id": "security_integrity",
+      "group": "08_architecture",
+      "question": "Trust boundaries, asset/data validation, path traversal, untrusted saves, secrets, supply-chain pins and dependencies; threat model proportional to game.",
+      "kind": "technical",
+      "allow_na": false,
+      "evidence_required": true
+    },
+    {
+      "id": "tools_env",
+      "group": "08_architecture",
+      "question": "Reproducible setup and maintenance, version pins, optional tools, platform matrix, preflight and offline build/test behavior.",
+      "kind": "technical",
+      "allow_na": false,
+      "evidence_required": true
+    },
+    {
+      "id": "verification",
+      "group": "08_architecture",
+      "question": "Unit, property/fuzz, integration, visual, real-launch input, performance, proof scopes, CI gates and failure evidence per feature.",
+      "kind": "technical",
+      "allow_na": false,
+      "evidence_required": true
+    },
+    {
+      "id": "planning",
+      "group": "08_architecture",
+      "question": "Playable vertical slices, feature IDs, dependency DAG, estimates/risk, acceptance/extension tests, defer list, milestones and handoff.",
+      "kind": "technical",
+      "allow_na": false,
+      "evidence_required": true
+    }
+  ]
+}

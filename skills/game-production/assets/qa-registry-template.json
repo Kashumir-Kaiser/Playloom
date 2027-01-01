@@ -1,0 +1,10 @@
+{
+  "schema_version": 1,
+  "model_policy": {
+    "requested_label": "Luna 6.0",
+    "resolved_model_id": "",
+    "catalog_evidence": ""
+  },
+  "expected_deliverables": [],
+  "deliverables": []
+}
