@@ -95,7 +95,9 @@ def check(doc, root):
             rid=a.get("reviewer_run_id")
             if not isinstance(rid,str) or not rid.strip():
                 bad(i,"missing reviewer run ID")
-            elif rid in seen_reviewers:
+                continue
+            rid=rid.strip()
+            if rid in seen_reviewers:
                 bad(i,f"reviewer run {rid} reused")
             else:
                 seen_reviewers.add(rid)

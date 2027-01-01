@@ -20,6 +20,29 @@ class Coverage(unittest.TestCase):
             return check(raw,root)
     def test_offline_resolved_pass(self): self.assertEqual(self.run_check(self.make()),[])
     def test_online_resolved_pass(self): self.assertEqual(self.run_check(self.make('dedicated')),[])
+    def test_empty_message_source(self):
+        for source in ('message:', ' message:  ', 'MESSAGE: \t', 'message: TBD', True):
+            with self.subTest(source=source):
+                data=self.make()
+                data['decisions']['genre']['source']=source
+                self.assertTrue(any('genre: source' in issue for issue in self.run_check(data)))
+
+    def test_approval_source(self):
+        import json
+        import subprocess
+        import sys
+        with tempfile.TemporaryDirectory() as directory:
+            root=Path(directory)
+            (root/'evidence.txt').write_text('fixture')
+            ledger=root/'ledger.json'
+            data=self.make()
+            for source,code in [('message:  ',2),('message:approved',0)]:
+                data['plan_approval']={'status':'approved','source':source}
+                ledger.write_text(json.dumps(data))
+                result=subprocess.run([sys.executable, str(Path(__file__).with_name('plan_gate.py')),
+                                       'check', str(ledger), '--require-approval'],capture_output=True)
+                self.assertEqual(result.returncode,code,result.stdout)
+
     def test_blank_fails(self): self.assertGreater(len(self.run_check(blank())),50)
     def test_unknown_player_count_fails_online(self):
         data=self.make('dedicated');data['decisions']['player_scale']['status']='pending'

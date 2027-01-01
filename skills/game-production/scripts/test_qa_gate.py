@@ -29,6 +29,17 @@ class Gate(unittest.TestCase):
     def row(self,i=0):return self.doc["deliverables"][i]
     def last(self,i=0):return self.row(i)["attempts"][-1]
     def expect_issue(self,phrase):self.assertTrue(any(phrase in x for x in self.issues()),self.issues())
+    def test_trimmed_reviewer_id_reuse(self):
+        for first,second in [('run', ' run '), ('\trun\n', 'run')]:
+            with self.subTest(first=first):
+                self.last(0)['reviewer_run_id']=first
+                self.last(1)['reviewer_run_id']=second
+                self.expect_issue('reused')
+
+    def test_blank_reviewer(self):
+        self.last()['reviewer_run_id']='  \t'
+        self.expect_issue('missing reviewer')
+
     def test_complete(self):self.assertEqual(self.issues(),[])
     def test_missing(self):
         self.doc["deliverables"].pop();self.expect_issue("missing expected deliverable")

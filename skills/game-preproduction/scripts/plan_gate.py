@@ -27,6 +27,14 @@ def nonempty(v):
     if isinstance(v,str): return bool(v.strip()) and v.strip().lower() not in {'tbd','todo','unknown','pending','n/a','none yet'}
     return v is not None and (bool(v) if isinstance(v,(list,dict)) else True)
 
+def source_ok(source):
+    if not isinstance(source, str) or not nonempty(source):
+        return False
+    prefix, separator, reference = source.partition(':')
+    if separator and prefix.strip().casefold() == 'message':
+        return nonempty(reference)
+    return True
+
 def evidence_ok(e, root):
     if not isinstance(e,str) or not nonempty(e): return False
     if e.startswith(('https://','http://')):
@@ -76,7 +84,8 @@ def check(data, root):
                 issues.append(f'{i}: N/A rationale missing')
             continue
         for field in ('value','source','rationale'):
-            if not nonempty(row.get(field)):
+            valid = source_ok if field == 'source' else nonempty
+            if not valid(row.get(field)):
                 issues.append(f'{i}: {field} is missing or unresolved')
         if rule.get('options') and row.get('value') not in rule['options']:
             issues.append(f'{i}: invalid selector {row.get("value")!r}; use {rule["options"]}')
@@ -134,7 +143,7 @@ def main():
         issues=check(data,args.ledger.parent)
         if args.require_approval:
             a=data.get('plan_approval',{})
-            if not isinstance(a,dict) or a.get('status')!='approved' or not nonempty(a.get('source')):
+            if not isinstance(a,dict) or a.get('status')!='approved' or not source_ok(a.get('source')):
                 issues.append('plan approval not recorded')
         print(json.dumps({'status':'blocked' if issues else 'coverage_pass','issues':issues,'decision_count':len(catalog()),'caution':'Coverage only; parent must verify evidence, user approvals and suitability.'},indent=2))
         return 2 if issues else 0
