@@ -1,5 +1,6 @@
 """Keep the scene reference, runtime draw inventory and independent findings together."""
 import json
+import math
 import re
 import subprocess
 from functools import lru_cache
@@ -30,6 +31,65 @@ def check_image(path, sha):
          'empty scene reference')
 
 
+LOW_POLY = r'\blow[\s_‐‑‒–—-]*poly(?:gon(?:al)?s?)?\b'
+
+
+def low_poly(value):
+    return isinstance(value, str) and bool(re.search(LOW_POLY, value, re.I))
+
+
+def explicit_low_poly_source(source):
+    if not isinstance(source, str) or not source.startswith(('message:', 'project:')):
+        return False
+    words = ' '.join(source.partition(':')[2].casefold().split()).strip(' .!')
+    if not low_poly(words):
+        return False
+    # Treat a mention, a complaint and an undecided alternative as insufficient evidence.
+    blocked = (r"\b(?:no|not|avoid|without|never|exclude[ds]?|unless|don['’]t|isn['’]t|dislike|"
+               r"hate|against|unwanted|off limits|forbidden|sucks?|bad|only if|maybe|possibly|"
+               r"unsure|undecided|uncertain|optional|if requested|only when|perhaps|might)\b")
+    if re.search(blocked, words):
+        return False
+    request = r"\b(?:include|compare|show|choose|want|use|make|prefer|pick|select|try|go with)\b"
+    if re.search(r"\b(?:or|could|would)\b|\?", words) and not re.search(
+            r"\b(?:please|compare|include|show me|could you|would you)\b", words):
+        return False
+    return bool(re.search(request,words) or re.fullmatch(
+        r"(?:please |stylized |3d )*" + LOW_POLY +
+        r"(?: (?:please|style|look|game|jrpg|rpg|3d|graphics|rendering|art|fantasy))*", words))
+
+
+def spatial_lock(spec, book, resolve):
+    fmt = spec['format']
+    if fmt not in ('2.5d','3d'):
+        return
+    plan = book.get('spatial')
+    need(isinstance(plan,dict), 'lock the spatial art targets before building')
+    key = 'props' if fmt == '2.5d' else 'foliage'
+    names = plan[key]
+    need(isinstance(names,list) and all(isinstance(k,str) and k.strip() for k in names)
+         and len(set(names)) == len(names), 'list expected ' + key + ' IDs')
+    if fmt != '3d':
+        return
+    if low_poly(spec['kind']) or low_poly(spec['style']) or any(
+            low_poly(s) and not re.search(r'\b(?:avoid|no|without|never|not)\b.{0,32}'+LOW_POLY,s,re.I)
+            for s in book.values() if isinstance(s,str)):
+        need(explicit_low_poly_source(spec.get('low_poly_request')),
+             'a low-poly treatment requires an explicit user request')
+    ref = resolve(plan['reference'])
+    need(digest(ref)==plan['sha256'], 'changed model reference')
+    check_image(ref, plan['sha256'])
+    need(plan['motion'] in ('biped','other'), 'declare the motion rig')
+    ratios = plan['ratios']
+    need(isinstance(ratios,dict) and len(ratios)>=2 and all(
+         type(v) in (int,float) and math.isfinite(v) and 0 < v <= 1 for v in ratios.values()),
+         'lock at least two normalized dimensions')
+    if plan['motion']=='biped':
+        need({'head','hip','shoulders'} <= ratios.keys(), 'missing biped dimensions')
+    else:
+        need(specific(plan.get('rig')), 'describe other rig and its motion')
+
+
 def lock(spec, resolve, register=False):
     """Registration adds a digest to each brief. Subsequent reads only verify it."""
     path = resolve(spec['stylebook'])
@@ -51,6 +111,7 @@ def lock(spec, resolve, register=False):
     image = resolve(book['key'])
     need(digest(image) == book['key_sha256'], 'scene reference changed')
     check_image(image, book['key_sha256'])
+    spatial_lock(spec,book,resolve)
     return book
 
 

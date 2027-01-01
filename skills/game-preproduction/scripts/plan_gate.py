@@ -9,6 +9,7 @@ from tempfile import NamedTemporaryFile
 from urllib.parse import urlparse
 
 import visual_gate
+from scene import LOW_POLY, explicit_low_poly_source, low_poly
 from visual_gate import art_gate
 from phases import ORDER, PHASES, PROMPTS, VISUAL, prerequisites, validate_order
 
@@ -96,6 +97,8 @@ def check(data, root):
             valid = source_ok if field == 'source' else nonempty
             if not valid(row.get(field)):
                 issues.append(f'{i}: {field} is missing or unresolved')
+        if i == 'art_direction' and full_3d(data) and not row.get('choice') and not style_answer(row.get('value')):
+            issues.append(f'{i}: specify a 3D rendering style or compare options')
         if rule.get('options') and row.get('value') not in rule['options']:
             issues.append(f'{i}: invalid selector {row.get("value")!r}; use {rule["options"]}')
         evidence = row.get('evidence',[])
@@ -144,6 +147,15 @@ def check(data, root):
                     art_gate.scene.lock(spec, lambda name: art_gate.local(root, name))
             except art_gate.ERRORS as exc:
                 issues.append(f'{key}: missing or changed style book, reopen comparison ({exc})')
+        if any(low_poly(s.get('style', '') + ' ' + s.get('kind', ''))
+               for s in batch.get('briefs', {}).values()):
+            if not (low_poly_authorized(data['decisions']) or
+                    explicit_low_poly_source(batch.get('low_poly_source'))):
+                issues.append(f'{key}: low-poly needs an explicit user request or selection')
+        for spec in batch.get('briefs', {}).values():
+            request = spec.get('low_poly_request')
+            if request and request not in (low_poly_evidence(data['decisions']), batch.get('low_poly_source')):
+                issues.append(f'{key}: unverified low-poly request')
         if 'options' in batch:
             if not batch.get('options'):
                 issues.append(f'{key}: empty comparison')
@@ -187,6 +199,55 @@ def pixel_rpg(decisions):
                 and re.search(r'\b(?:j?rpgs?|role[ -]?playing)\b', brief))
 
 
+def low_poly_authorized(ledger):
+    return bool(low_poly_evidence(ledger))
+
+
+def low_poly_evidence(ledger):
+    for key in ('idea', 'genre', 'visual_dimension', 'art_direction'):
+        row = ledger[key]
+        source = row.get('source') or ''
+        if row.get('status') != 'confirmed' or not isinstance(source, str) or not source.startswith(('message:', 'project:')):
+            continue
+        if explicit_low_poly_source(row.get('low_poly_request')):
+            return row['low_poly_request']
+        if explicit_low_poly_source(source):
+            return source
+    return None
+
+
+def style_answer(value):
+    if not isinstance(value, str) or not nonempty(value):
+        return False
+    label = ' '.join(value.casefold().strip('.!? ').split())
+    if label in {'3d', '3-d', 'full 3d', 'fully 3d', '3d rendering', '3d style',
+                 'pixel', 'pixel art', 'pixelated', 'retro', 'options', 'show options',
+                 'show me options', 'whatever', 'you decide', 'no preference',
+                 'anything', 'anything is fine', 'yes', 'no', 'idk', 'dunno', 'pass'}:
+        return False
+    return not re.search(r"^(?:skip|avoid|not|no|never|without)\b|\b(?:maybe|unsure|not sure|"
+                         r"don['’]t know|not decided|undecided|your choice|up to you|or|either)\b", label)
+
+
+def clear_dimension(value):
+    label = ' '.join(value.casefold().split())
+    # A mixed 2.5D pipeline may mention both 2D sprites and 3D models.
+    return not re.search(r"\b(?:not|no|avoid|without|maybe|unsure|or|undecided|skip|perhaps)\b|\?", label)
+
+
+def full_3d(data):
+    row = data['decisions']['visual_dimension']
+    if row.get('status') not in ('confirmed', 'delegated'):
+        return False
+    batch = data.get('comparisons', {}).get('visual_dimension', {})
+    choice = row.get('choice')
+    if choice and choice in batch.get('briefs', {}):
+        return batch['briefs'][choice]['format'] == '3d'
+    value = str(row.get('value') or '').casefold()
+    return bool(re.search(r'\b3[ -]?d\b', value) and not
+                re.search(r'\b(?:2[ .-]?5[ -]?d|hd[ -]?2[ -]?d|2[ -]?d)\b', value))
+
+
 def next_step(data, root):
     """Recompute from validated coverage. There is no cursor to advance manually."""
     issues = check(data, root)
@@ -218,6 +279,10 @@ def next_step(data, root):
     if delegation:
         out['delegation'] = delegation
     batch = data.get('comparisons', {}).get(key)
+    if key == 'art_direction' and full_3d(data) and batch is None and not delegation:
+        return dict(out, action='ask', question=(
+            'Do you have a 3D rendering style in mind, such as realistic, stylized or cel-shaded, '
+            'or would you like to see options?'))
     if key in VISUAL or batch is not None:
         if batch is None:
             if key == 'visual_dimension' and pixel_rpg(data['decisions']):
@@ -249,7 +314,8 @@ def invalidate(data, key, reason):
     changed = {key}
     for other in ORDER:
         deps = prerequisites(other, rows) + ledger[other].get('dependencies', [])
-        if changed.intersection(deps):
+        origin = data.get('comparisons', {}).get(other, {}).get('low_poly_origin')
+        if changed.intersection(deps) or origin in changed:
             changed.add(other)
     # A new design choice requires the plan and its acceptance checks to be reviewed.
     if key != 'planning':
@@ -327,6 +393,23 @@ def record(data, root, args, step, rows):
     if status != 'not_applicable':
         require(step['action'] != 'exclude' or op == 'prefill', 'this branch must be marked N/A')
         require(nonempty(args.value), 'missing decision value')
+        if key in ('visual_dimension','art_direction'):
+            # Keep the full exclusion in the source, never interpret it as a requested style.
+            args.value = re.sub(r'[, ]+\s*(?:without|avoid|no|not)\s+' + LOW_POLY +
+                                r'(?:\s+(?:please|style|rendering))?[.!]?\s*$', '', args.value, flags=re.I)
+            require(nonempty(args.value), 'missing positive visual choice')
+        if key == 'visual_dimension' and op == 'prefill':
+            require(clear_dimension(args.value), 'prefill one explicit rendering format')
+        if key in ('visual_dimension', 'art_direction') and low_poly(args.value):
+            choosing = op=='record' and 'options' in step
+            chosen = data['comparisons'][key]['briefs'][args.choice] if choosing else {}
+            require(explicit_low_poly_source(args.source) or
+                    (explicit_low_poly_source(chosen.get('low_poly_request')) and
+                     low_poly(chosen['style']+' '+chosen['kind'])),
+                    'low-poly needs affirmative user evidence')
+        if key == 'art_direction' and full_3d(data) and not (op=='record' and 'options' in step):
+            require(style_answer(args.value) and args.source.startswith(('message:','project:')),
+                    'specify a 3D rendering style or register comparisons')
         if key == 'network' and args.value.strip().casefold() in ('offline single player', 'offline single-player'):
             args.value = 'offline'
         if rows[key].get('options'):
@@ -347,6 +430,15 @@ def record(data, root, args, step, rows):
         row['delegation'] = step['delegation']
     if op == 'record' and 'options' in step:
         row['choice'] = args.choice
+        batch = data['comparisons'][key]
+        spec = batch['briefs'][args.choice]
+        if low_poly(spec.get('style', '') + ' ' + spec.get('kind', '')):
+            row['low_poly_request'] = spec['low_poly_request']
+
+    if key == 'visual_dimension' and full_3d(data):
+        prior=ledger['art_direction']
+        if prior['status']=='confirmed' and not style_answer(prior['value']):
+            invalidate(data,'art_direction','Clarify 3D rendering while retaining the original aesthetic in history')
 
 
 def update(data, root, args):
@@ -374,11 +466,27 @@ def update(data, root, args):
                 require(key == current, f'out of order: {current or step["action"]} comes first')
             if op == 'options':
                 candidates = [s.strip() for s in args.ids]
-                require(step['action'] in ('plan_demos','ask'), 'cannot replace a batch without reopening')
+                require(step['action']=='plan_demos' or
+                        (step['action']=='ask' and key=='art_direction' and full_3d(data)),
+                        'cannot replace a batch without reopening')
                 require(len(candidates) >= 2 and all(candidates) and len(set(candidates)) == len(candidates),
                         'plan at least two distinct option IDs')
                 require(args.brief, 'register proposed views using --brief')
                 specs = json.loads(Path(args.brief).read_text(encoding='utf-8'))
+                for spec in specs.values():
+                    require('low_poly_request' not in spec, 'low-poly evidence is set by the runner')
+                request = args.low_poly_source or low_poly_evidence(data['decisions'])
+                if request:
+                    require(explicit_low_poly_source(request), 'cite an explicit user request for low-poly')
+                    for spec in specs.values():
+                        spec['low_poly_request'] = request
+                uses_low_poly = any(low_poly(s.get('style', '') + ' ' + s.get('kind', ''))
+                                    for s in specs.values())
+                require(not uses_low_poly or low_poly_authorized(data['decisions']) or
+                        explicit_low_poly_source(args.low_poly_source),
+                        'low-poly needs an explicit user request or selection')
+                if full_3d(data) and key in ('art_direction','camera'):
+                    require(all(s['format']=='3d' for s in specs.values()), 'keep the selected 3D format')
                 art_gate.register(root, key, candidates, specs)
                 missing = set(step.get('include_formats', [])) - {s['format'] for s in specs.values()}
                 if missing:
@@ -399,16 +507,33 @@ def update(data, root, args):
                             require(all(s[field] == locked for s in specs.values()),
                                     f'{field} differs from selection')
                 # Only an art direction comparison may replace the visual standard.
+                style = data['decisions']['art_direction']
+                if (key=='camera' and full_3d(data) and style.get('status')=='confirmed' and not style.get('choice')):
+                    require(all(s['style'].casefold().strip()==style['value'].casefold().strip() for s in specs.values()),
+                            'use the confirmed rendering style as the camera study style')
                 if key != 'art_direction':
                     for prior_axis in ('art_direction', 'visual_dimension', *ORDER):
                         prior = data.get('comparisons', {}).get(prior_axis, {})
                         chosen = data['decisions'][prior_axis].get('choice')
+                        if prior_axis=='visual_dimension' and full_3d(data) and style.get('status')=='confirmed':
+                            continue
                         if chosen and 'briefs' in prior:
                             pinned = prior['briefs'][chosen]['style_sha256']
                             require(all(s['style_sha256'] == pinned for s in specs.values()),
                                     'scene reference differs from selection')
                             break
                 batch = dict(candidates=candidates, briefs=specs)
+                if request and not args.low_poly_source:
+                    for origin in ('idea', 'genre', 'visual_dimension', 'art_direction'):
+                        row = data['decisions'][origin]
+                        if row.get('status') == 'confirmed' and (
+                                request in (row.get('source'), row.get('low_poly_request'))):
+                            batch['low_poly_origin'] = origin
+                            break
+                if args.low_poly_source:
+                    require(explicit_low_poly_source(args.low_poly_source),
+                            'cite an explicit user request for low-poly')
+                    batch['low_poly_source'] = args.low_poly_source
                 if missing:
                     batch.update(scope_source=args.scope_source, excluded_formats=sorted(missing))
                 data.setdefault('comparisons', {})[key] = batch
@@ -459,6 +584,7 @@ def main():
             cmd.add_argument('ids', nargs='+')
             cmd.add_argument('--brief')
             cmd.add_argument('--scope-source', help='explicit message or project constraint limiting formats')
+            cmd.add_argument('--low-poly-source', help='explicit message or project request for low-poly')
         if op == 'present':
             cmd.add_argument('manifest')
         if op == 'approve':

@@ -31,6 +31,8 @@ The [discovery runner](skills/game-preproduction/references/interview.md) handle
 
 For pixel RPGs, Playloom compares 2.5D sprites in a modeled world and [HD-2D](skills/game-visuals/references/lighting-2d.md) pixel art in a layered 2D world with shared lighting. Each gets its own clip unless the brief limits the options.
 
+Choosing 3D prompts one question about rendering style before camera selection. Low-poly requires an explicit request. [Spatial checks](skills/game-visuals/references/spatial.md) cover sprite lighting and solid props in 2.5D, plus character proportions, movement and foliage stability in 3D.
+
 A [scene reference](skills/game-visuals/references/scene.md) guides every asset from the first prototype through production. Reviewers inspect the actual footage for scale, contact, light and [background motion](skills/game-visuals/references/background.md).
 
 Each comparison locks the proposed view before rendering. A missing, rejected or changed option blocks the selection question until it has a reviewed four-second gameplay clip.

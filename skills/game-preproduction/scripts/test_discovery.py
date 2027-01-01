@@ -30,6 +30,9 @@ class Discovery(unittest.TestCase):
         for style in ('pixel','ink','pastel'):
             book = dict(style=style, key='scene.ppm', key_sha256=plan_gate.file_hash(self.root, image.name),
                         palette=dict(light='#ffc552', shadow='#331a63', accent='#fc5500'))
+            book['spatial'] = dict(props=[], foliage=[], motion='biped',
+                                   ratios=dict(head=.4, hip=.32, shoulders=.29),
+                                   reference=book['key'], sha256=book['key_sha256'])
             for k in ('design','scale','edges','materials','lighting','depth','ui_fx'):
                 book[k] = k + ' specific art direction fixture'
             (self.root/(style+'.json')).write_text(json.dumps(book))
@@ -42,6 +45,12 @@ class Discovery(unittest.TestCase):
             specs = {}
             for i, name in enumerate(ids):
                 fmt = ('2d', '2.5d','3d')[i] if axis == AXIS else '2d'
+                prior = self.data().get('comparisons', {}).get(AXIS, {})
+                chosen = self.data()['decisions'][AXIS].get('choice')
+                if axis != AXIS and chosen in prior.get('briefs', {}):
+                    fmt = prior['briefs'][chosen]['format']
+                if axis!='visual_dimension' and plan_gate.full_3d(self.data()):
+                    fmt='3d'
                 view = ('top-down','side','oblique')[i] if axis == 'camera' else 'side'
                 if self.data()['decisions']['camera'].get('choice') == 'A':
                     view = 'top-down'
@@ -198,6 +207,134 @@ class Discovery(unittest.TestCase):
         step = self.cli('record', 'network', 'offline single player', *SOURCE)
         self.assertEqual(step['decision'], 'hardware')
         self.assertEqual(self.data()['decisions']['network']['value'], 'offline')
+
+    def test_full_3d_asks_style_immediately_and_reopens_dependents(self):
+        self.concept()
+        self.cli('options', AXIS, 'A', 'B', 'C')
+        self.present(AXIS)
+        step = self.cli('record', AXIS, '3D', '--choice', 'C', *SOURCE)
+        self.assertEqual((step['decision'], step['action']), ('art_direction', 'ask'))
+        self.assertIn('3D rendering style', step['question'])
+        self.assertIn('see options', step['question'])
+        self.assertEqual(step, self.cli('next'))
+        for answer in ('3D', 'not sure', 'show options','skip','not cel-shaded','anything is fine',
+                       'pixel art','cel-shaded or realistic','either ink or cel-shaded'):
+            self.cli('record', 'art_direction', answer, *SOURCE, blocked=True)
+        self.cli('record', 'camera', 'side', *SOURCE, blocked=True)
+        step = self.cli('record', 'art_direction', 'Painterly with textured materials', *SOURCE)
+        self.assertEqual((step['decision'], step['action']), ('camera', 'plan_demos'))
+        self.cli('reopen', AXIS, '--why', 'Use 2.5D instead')
+        self.assertEqual(self.data()['decisions']['art_direction']['status'], 'pending')
+        self.cli('prefill', AXIS, '2.5D with 3D environments', *SOURCE)
+        self.assertEqual(self.cli('next')['action'], 'plan_demos')
+
+    def test_plain_3d_and_upfront_style(self):
+        self.concept()
+        step = self.cli('prefill', AXIS, 'Fully 3D', *SOURCE)
+        self.assertEqual((step['decision'], step['action']), ('art_direction', 'ask'))
+        step = self.cli('prefill', 'art_direction', 'Cel-shaded', *SOURCE)
+        self.assertEqual(step['decision'], 'camera')
+        self.cli('reopen', 'art_direction', '--why', 'Change the style')
+        self.assertEqual(self.cli('next')['action'], 'ask')
+        step = self.cli('options', 'art_direction', 'A', 'B', 'C')
+        self.assertEqual(step['action'], 'capture_demos')
+        step = self.present('art_direction', ('pixel', 'ink', 'pastel'))
+        self.assertEqual(step['action'], 'show_and_ask')
+        step = self.cli('record', 'art_direction', 'ink', '--choice', 'B', *SOURCE)
+        self.assertEqual(step['decision'], 'camera')
+
+    def test_upfront_dimension_and_style_in_either_order(self):
+        for first in ('style', 'dimension'):
+            with self.subTest(first=first):
+                self.ledger = self.root / (first + '.json')
+                self.cli('init')
+                values = [('art_direction', 'Realistic'), (AXIS, '3D')]
+                if first == 'dimension':
+                    values.reverse()
+                for key, value in values:
+                    self.cli('prefill', key, value, *SOURCE)
+                self.cli('prefill', 'idea', 'A ranger quest', *SOURCE)
+                self.cli('prefill', 'genre', 'RPG', *SOURCE)
+                self.cli('prefill', 'core_loop', 'Explore and battle', *SOURCE)
+                self.assertEqual(self.cli('next')['decision'], 'camera')
+
+    def test_non_3d_formats_keep_visual_style_comparison(self):
+        for fmt in ('2D', 'HD-2D', '2.5D', '2.5D with 3D models'):
+            with self.subTest(fmt=fmt):
+                if self.data()['decisions'][AXIS]['status'] != 'pending':
+                    self.cli('reopen', AXIS, '--why', 'test format')
+                self.cli('prefill', AXIS, fmt, *SOURCE)
+                if self.data()['decisions']['idea']['status'] == 'pending':
+                    self.cli('prefill', 'idea', 'A ranger quest', *SOURCE)
+                    self.cli('prefill', 'genre', 'RPG', *SOURCE)
+                    self.cli('prefill', 'core_loop', 'Explore and battle', *SOURCE)
+                step = self.cli('next')
+                self.assertEqual((step['decision'], step['action']), ('art_direction', 'plan_demos'))
+
+    def test_low_poly_requires_affirmative_evidence(self):
+        self.concept()
+        self.cli('prefill', AXIS, '3D', *SOURCE)
+        spec = dict(kind='low-poly', format='3d', style='low-poly', stylebook='pixel.json',
+                    view='side', projection='orthographic')
+        path = self.root / 'poly.json'
+        path.write_text(json.dumps(dict(A=spec, B=dict(spec, kind='ink', style='ink', stylebook='ink.json'))))
+        args = ('options', 'art_direction', 'A', 'B', '--brief', str(path))
+        self.cli(*args, blocked=True)
+        self.cli(*args, '--low-poly-source', 'message:avoid low-poly', blocked=True)
+        self.cli(*args, '--low-poly-source', 'message:', blocked=True)
+        spec['low_poly_request'] = 'message:use low-poly'
+        path.write_text(json.dumps(dict(A=spec, B=dict(spec, kind='ink'))))
+        self.cli(*args, blocked=True)
+        del spec['low_poly_request']
+        # Match the reference style so the evidence can be registered.
+        book = json.loads((self.root/'pixel.json').read_text())
+        book['style'] = 'low-poly'
+        (self.root/'poly-book.json').write_text(json.dumps(book))
+        spec['stylebook'] = 'poly-book.json'
+        path.write_text(json.dumps(dict(A=spec, B=dict(spec, kind='ink', style='ink', stylebook='ink.json'))))
+        step = self.cli(*args, '--low-poly-source', 'message:Please compare low-poly')
+        self.assertEqual(step['briefs']['A']['low_poly_request'], 'message:Please compare low-poly')
+
+    def test_user_selected_low_poly_is_preserved(self):
+        self.concept()
+        self.cli('prefill', AXIS, '3D', *SOURCE)
+        step = self.cli('record', 'art_direction', 'Low-poly', '--source',
+                        'message:Low-poly', '--why', 'User selected it')
+        self.assertEqual(step['decision'], 'camera')
+        self.cli('options', 'camera','A','B',blocked=True)
+        book=json.loads((self.root/'pixel.json').read_text())
+        book['style']='Low-poly'
+        (self.root/'poly.json').write_text(json.dumps(book))
+        path=self.root/'views.json'
+        path.write_text(json.dumps({k:dict(format='3d',kind=v,view=v,projection='perspective',
+                        style='Low-poly',stylebook='poly.json') for k,v in [('A','oblique'),('B','side')]}))
+        step=self.cli('options','camera','A','B','--brief',str(path))
+        self.assertEqual(step['briefs']['A']['low_poly_request'], 'message:Low-poly')
+
+    def test_ambiguous_permission_and_earlier_pixel_prefill(self):
+        self.concept()
+        self.cli('prefill','art_direction','pixel art',*SOURCE)
+        self.assertEqual(self.cli('prefill',AXIS,'3D',*SOURCE)['action'],'ask')
+        for source in ('Maybe low-poly, not sure', 'full 3D', 'low-poly is unwanted', 'no low poly',
+                       'I dislike low-poly', 'low-poly? no thanks', 'Could use low poly or realistic',
+                       'Low-poly is optional', 'why low poly?', 'the previous clip was low-poly'):
+            self.cli('record','art_direction','low-poly','--source','message:'+source,
+                     '--why','Unclear request',blocked=True)
+        self.assertEqual(self.cli('next')['decision'],'art_direction')
+
+    def test_style_with_exclusion(self):
+        self.concept()
+        self.cli('prefill',AXIS,'3D',*SOURCE)
+        step=self.cli('record','art_direction','cel-shaded, no low-poly',
+                      '--source','message:Use cel-shaded, no low-poly','--why','Explicit preference')
+        self.assertEqual(step['decision'],'camera')
+        self.assertEqual(self.data()['decisions']['art_direction']['value'],'cel-shaded')
+
+    def test_reject_undecided_geometry(self):
+        self.concept()
+        for answer in ['not full 3D','maybe 3D','3D or 2.5D','no 3D please']:
+            self.cli('prefill',AXIS,answer,*SOURCE,blocked=True)
+        self.assertEqual(self.cli('prefill',AXIS,'3D pixel art',*SOURCE)['action'],'ask')
 
     def test_no_prefill_after_visual_batch_opens(self):
         self.concept()

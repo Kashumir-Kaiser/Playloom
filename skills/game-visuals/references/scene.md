@@ -28,6 +28,8 @@ Store the approved image and a JSON file such as `look.json` under the evidence 
 
 Treat swatches as value and color roles. Let distance, surface and light modify them. Keep the same style book when changing view or format. Record how a pixel cluster translates to a mesh texture or how the scene changes at night. Reopen the art decision before replacing the standard. In production copy the chosen `style_sha256` to the QA registry. If the project already has an approved look, use that book's digest.
 
+For a 2.5D or 3D option, include the [spatial targets](spatial.md) in the same book before registration.
+
 ## Inventory and observations
 
 In the art file give each visible asset or repeated family a short ID. Split the spark, pedestal, foliage, HUD and character even if one script draws them all. Group animation frames and identical instances. Cover every file in `assets`, the build and any geometry source. A source can occur in several groups. Use roles `actor`, `surface`, `prop`, `scenery`, `sky`, `fx` and `ui`. World scenes need a character, supporting surface and surrounding scenery. Standalone screens need UI. For HD-2D add the actual integer draw layer to each group, ordered back to front.

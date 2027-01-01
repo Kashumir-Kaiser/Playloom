@@ -53,6 +53,10 @@ Write camera data from the renderer using the actual transforms. Add `draws` bou
 
 Use `sprite/layers` for 2D and HD-2D, `sprite/mesh` for 2.5D and `mesh/mesh` for 3D. Layered UI and vector scenes may use actors `ui` or `vector`. Valid views are `side`, `front`, `top-down`, `oblique`, `isometric`, `first-person`, `third-person`, `screen`, `xr`. Log `pitch_deg` for mesh or angled views and `yaw_deg` for isometric per sample. Use the eye socket as first-person hero. Supply `vertical_fov_deg` for perspective. Mesh worlds include an `occlusion` observation and `geometry.staticTriangles` or `mesh_faces`. Modeled actors also require `geometry.dynamicTriangles`. XR requires `stereo:true` and measured `ipd_m`.
 
+## 2.5D and 3D evidence
+
+Add the [spatial targets, quality file and review fields](spatial.md) for each mesh world. Capture the diagnostic passes from the same build and replay.
+
 ## HD-2D evidence
 
 Use `hd-2d` in the brief, camera and review. Require orthographic layers and a pixel sprite. Record actual layer order and [matched local lighting evidence](lighting-2d.md). Include the matched frame in the review and write separate notes for `pixel_detail`, `lighting` and `layered_scene`.

@@ -3,11 +3,14 @@ import argparse
 import hashlib
 import json
 import math
+import subprocess
 from pathlib import Path
 
 import backdrop
 import board
 import hd2d
+import hybrid
+import character
 import scene
 from forge_bridge import LOCK, digest, read
 
@@ -265,9 +268,24 @@ def inspect(root, name, production=False, prepare=False):
         on, off = bind(art['effects_on']), bind(art['effects_off'])
         need(files[art['effects_on']] != files[art['effects_off']], 'identical HD-2D frames')
         hd2d.compare(local(root,art['clip']), on, off, data['hd2d'])
+    evidence = {}
+    if spec['format'] in ('2.5d','3d'):
+        quality = read(bind(art['quality']))
+        clip = local(root,art['clip'])
+        try:
+            if spec['format']=='2.5d':
+                criteria += ('sprite_shading','prop_volume')
+                evidence = hybrid.inspect(quality,art,book['spatial'],bind,visible,clip)
+            else:
+                criteria += ('character_scale','animation','foliage_stability','render_treatment')
+                evidence = character.inspect(quality,art,book['spatial'],bind,data,visible,clip,count,viewport)
+        except subprocess.SubprocessError as exc:
+            raise ValueError('cannot decode spatial evidence') from exc
     snapshot = hashlib.sha256(json.dumps(files, sort_keys=True).encode()).hexdigest()
     result = dict(snapshot=snapshot, warnings=warnings, criteria=criteria, author=art['author'],
                   intent=spec, build=art['build'], clip=art['clip'])
+    if evidence:
+        result['quality'] = evidence
     if prepare:
         return dict(result, reference=book['key'], visible=visible)
     review_path = local(root, art['review'])
@@ -283,13 +301,21 @@ def inspect(root, name, production=False, prepare=False):
          'need independent clip observations without unresolved mismatches')
     for key in ('format','projection','view'):
         need(review['observed'][key] == spec[key], 'observed ' + key + ' contradicts brief')
-    notes = [review['notes'][key] for key in criteria]
+    notes = [review['notes'].get(key) for key in criteria]
     need(all(text(n, 16) for n in notes) and len(set(notes)) == len(notes), 'incomplete visual inspection')
     need(not warnings or text(review.get('warning_resolution'), 24), 'unresolved Forge warnings')
     sampled = {row['frame'] for row in data['samples']}
     seen = set(review['frames'])
     need(all(type(i) is int for i in seen) and seen <= sampled and len(seen) >= 3 and max(seen) == max(sampled)
          and min(seen) == min(sampled), 'review first, action and outcome samples')
+    if spec['format'] in ('2.5d','3d'):
+        need(review.get('motion_frames')==[0,count-1], 'review the full animation, including stop and recovery')
+    if spec['format']=='2.5d':
+        need(set(evidence['frames']) <= seen, 'inspect both lighting poses')
+    if spec['format']=='3d':
+        observed = review['observed'].get('low_poly')
+        need(type(observed) is bool and (not observed or scene.explicit_low_poly_source(spec.get('low_poly_request'))),
+             'review visible faceting against explicit low-poly authorization')
     scene.review(review['assets'], visible, seen)
     if spec['format'] == hd2d.PROFILE:
         need(data['hd2d']['frame'] in seen, 'review the matched lighting frames')

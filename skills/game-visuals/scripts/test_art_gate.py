@@ -128,8 +128,14 @@ class Evidence(unittest.TestCase):
                   palette=dict(light='#FDD590',shadow='#2A3344',accent='#FF8920'))
         for k in ('design','scale','edges','materials','lighting','depth','ui_fx'):
             book[k]=k+' concrete art direction fixture'
+        book['spatial']=dict(foliage=[],reference=book['key'],sha256=book['key_sha256'],
+                             motion='other',rig='hinged gates on a pivot',ratios=dict(width=.3,arm=.5))
+        (self.root/'rig.ppm').write_bytes(b'P6\n64 36\n255\n'+bytes(reversed(range(256)))*27)
+        self.write('quality',dict(actor='hero',height=1,neutral='rig.ppm',foliage=[],
+            action=dict(start=30,peak=60,end=90),ratios=book['spatial']['ratios'],
+            motion=[dict(frame=f,root=[0,0,-1],joints=[[min(f,120-f)/100,0,-1],[0,0,0]]) for f in range(120)]))
         self.write('book',book)
-        self.art=dict(stage='demo',author='one',intent=spec(),camera='camera',clip='video',
+        self.art=dict(quality='quality',stage='demo',author='one',intent=spec(),camera='camera',clip='video',
                       build='game',geometry_source='model',assets=['asset'],references=['master'],
                       review='review',raster=False,source_credit='original model',replay='input',profile='profile',placeholders=False,
                       approval=dict(source='director:test',status='approved',
@@ -144,8 +150,8 @@ class Evidence(unittest.TestCase):
         self.review=dict(reviewer='two',model='gpt-6-luna',fork_turns='none',status='pass',
                          first_read=dict(light_and_scale='Small figures lit from upper left.',
                                          weakest_join='Stone posts meet river foam below.',mismatches=[]),
-                         observed=spec(),frames=[0,60,119],blockers=[],
-                         notes={k:k+' independent synthetic fixture' for k in (*gate.CHECKS,'background')},
+                         observed=dict(spec(),low_poly=False),motion_frames=[0,119],frames=[0,60,119],blockers=[],
+                         notes={k:k+' independent synthetic fixture' for k in (*gate.CHECKS,'background','character_scale','animation','foliage_stability','render_treatment')},
                          assets={k:dict(frame=60,fit='pass',appearance=k+' synthetic appearance fixture',
                                         integration=k+' synthetic integration fixture') for k in self.art['inventory']})
         self.freeze()
@@ -159,6 +165,21 @@ class Evidence(unittest.TestCase):
 
     def test_approved(self):
         self.assertEqual(gate.inspect(self.root,'art')['reviewer'],'two')
+
+    def test_reject_unapproved_facets_and_partial_motion_review(self):
+        for change in (dict(observed=dict(spec(),low_poly=True)),dict(motion_frames=[0,60])):
+            self.write('review',dict(self.review,**change))
+            with self.assertRaises(ValueError):
+                gate.inspect(self.root,'art')
+
+    def test_reject_stale_motion_or_neutral(self):
+        self.write('quality',dict(gate.read(self.root/'quality'),height=1.01))
+        with self.assertRaisesRegex(ValueError,'stale'):
+            gate.inspect(self.root,'art')
+        self.freeze()
+        (self.root/'rig.ppm').write_bytes((self.root/'reference.ppm').read_bytes())
+        with self.assertRaisesRegex(ValueError,'neutral render'):
+            self.freeze()
 
     def test_unmapped_assets(self):
         for field in ('asset','game','model'):

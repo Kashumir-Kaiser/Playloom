@@ -10,6 +10,8 @@ Check the rendered sequence at its actual display size. Match the agreed art ref
 
 ## 2.5D
 
+- [Relight the actor and set](spatial.md) together. Model close solid props and check their depth and contact. Match stride to distance through the stop.
+
 - Place Forge sprites in real scene coordinates. Build traversable mesh terrain with elevation, a near occluder and a distant marker. Test depth order both ways. Bind feet to the surface, match shadows and align sprite facing to the path.
 - Show a camera move or traversal past a foreground obstruction. Inspect billboard rotation, near-plane clipping, shimmer, texture density, color and fog against the sprite. A flat backdrop plus scrolling layers fails this format.
 
@@ -28,6 +30,8 @@ Reserve the sky for effectively infinite features. Give nearby framing trees and
 Run the [background checks](background.md) for both 2.5D and 3D. Inspect a lateral move, a turn and a crossing. Reject frame-locked finite scenery, holes at the edges, incorrect horizon shifts and effects drawn through solid objects.
 
 ## 3D and voxel
+
+- [Measure the model, foot plants, action and foliage](spatial.md) in the chosen treatment. Low-poly needs an explicit user request. Inspect the full environment for accidental faceting.
 
 - Use authored meshes or purpose-built engine geometry. Verify silhouette from rear, side and gameplay angles, scale, normals, UVs, material contrast, lights, depth test, collision and pivots. Check rig deformation, limb timing, foot planting and interaction reach. Show the cause of a remote effect.
 - Use a static mesh and a moving modeled subject. Inspect near and far silhouettes, depth occlusion and camera clearance during traversal. Check voxel grid scale, seams and readable faces. For pixel-styled 3D, design color ramps, edge treatment and texture clusters across the scene. Downsampling alone seldom matches an illustrated reference.
