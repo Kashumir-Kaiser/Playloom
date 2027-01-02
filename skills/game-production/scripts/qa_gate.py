@@ -134,6 +134,11 @@ def check(doc, root):
                         bad(i,"animation action_id already claimed by another deliverable")
                     else:
                         animation_ids.add(action)
+                if "blind_motion_reviewer" in receipt:
+                    observer=receipt["blind_motion_reviewer"]
+                    if observer in visual_reviewers:
+                        bad(i,"motion reviewer reused")
+                    visual_reviewers.add(observer)
                 if receipt["reviewer"] in visual_reviewers:
                     bad(i,"visual reviewer reused")
                 artists.add(receipt["author"])

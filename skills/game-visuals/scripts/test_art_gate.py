@@ -161,7 +161,7 @@ if sys.stdin.buffer.read(1)!=b'!': raise RuntimeError('completion')
         self.write('book',book)
         self.art=dict(traces=dict(hero='quality'),quality='quality',stage='demo',author='one',intent=spec(),camera='camera',clip='video',
                       build='game',geometry_source='model',assets=['asset'],references=['master'],
-                      review='review',raster=False,source_credit='original model',replay='input',profile='profile',placeholders=False,
+                      review='review',motion_review='director',blind_motion='blind',raster=False,source_credit='original model',replay='input',profile='profile',placeholders=False,
                       approval=dict(source='director:test',status='approved',
                                     sha256=[gate.digest(self.root/'master')]))
         self.art['intent'].update(take='gate',stylebook='book',style_sha256=gate.digest(self.root/'book'))
@@ -194,6 +194,37 @@ if sys.stdin.buffer.read(1)!=b'!': raise RuntimeError('completion')
     def freeze(self,production=False):
         self.review['snapshot']=gate.inspect(self.root,'art',production,True)['snapshot']
         self.write('review',self.review)
+        decision=dict(snapshot=self.review['snapshot'],span=[0,119],status='pass',blockers=[])
+        self.blind=dict(decision,reviewer='three',model='gpt-6-luna',fork_turns='none',clip_only=True,
+            clip_sha256=gate.digest(self.root/'video'),outcome='The passage closes at the end',
+            weakest='The far edge is hard to read',actions=[dict(kind='articulation',frame=60,
+            weight='The gate eases as it rises',continuity='The edge stays on the pivot')])
+        self.director=dict(decision,director='four',actions=dict(open=dict(status='pass',blockers=[],
+            read=0,reference='https://example.org/hinge',landmark='Top hinge and the lower rim',
+            silhouette='Bar is clear against the wall',contact='Axle remains in its housing',
+            secondary='Rigid metal retains its shape',outcome_fit='The viewer identified the closing gate',
+            phases=[dict(frame=i,comparison=note) for i,note in zip([0,60,119],[
+            'Closed against the left stop','Rotates to the raised position','Returns to the original stop'])])))
+        self.write('blind',self.blind)
+        self.write('director',self.director)
+
+    def test_motion_veto(self):
+        for patch in [dict(reviewer='one'),dict(reviewer='two'),dict(reviewer='four'),
+                      dict(span=[1,119]),dict(clip_only=False),dict(snapshot='old'),
+                      dict(clip_sha256='changed'),dict(blockers=['rigid']),dict(status='fail'),
+                      dict(actions=[]),dict(weakest='TODO write this later')]:
+            self.write('blind',dict(self.blind,**patch))
+            with self.assertRaises(ValueError):
+                gate.inspect(self.root,'art')
+        self.write('blind',self.blind)
+        for patch in [dict(actions={}),dict(status='fail'),dict(blockers=['detached'])]:
+            self.write('director',dict(self.director,**patch))
+            with self.assertRaises(ValueError):
+                gate.inspect(self.root,'art')
+        self.director['actions']['open']['phases'].pop()
+        self.write('director',self.director)
+        with self.assertRaisesRegex(ValueError,'every marked phase'):
+            gate.inspect(self.root,'art')
 
     def test_approved(self):
         self.assertEqual(gate.inspect(self.root,'art')['reviewer'],'two')

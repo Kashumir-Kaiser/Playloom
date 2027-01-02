@@ -358,11 +358,14 @@ def present(data, root, args, step):
     batches = [data['comparisons']] + [h.get('comparisons', {}) for h in data['history'] if isinstance(h, dict)]
     previous = [o for group in batches for b in group.values() for o in b.get('options', [])]
     used = {o['run_id'] for o in previous} | {o.get('inspection',{}).get('reviewer') for o in previous}
+    used.update(o['inspection']['blind_motion_reviewer'] for o in previous
+                if 'blind_motion_reviewer' in o.get('inspection',{}))
     footage = {o.get('sha256') for o in previous}
     for option in options:
         option['id'] = option['id'].strip()
         option['run_id'] = option['run_id'].strip()
-        require(option['run_id'] not in used and option['inspection']['reviewer'] not in used,
+        require(option['run_id'] not in used and option['inspection']['reviewer'] not in used
+                and option['inspection'].get('blind_motion_reviewer','') not in used,
                 'each comparison needs fresh agents')
         option['sha256'] = file_hash(root, option['clip'])
         require(option['sha256'] not in footage, 'reused footage from an earlier comparison')

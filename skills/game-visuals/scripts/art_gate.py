@@ -7,6 +7,7 @@ import subprocess
 from pathlib import Path
 
 import performance
+import motion_review
 import memory_gate
 import backdrop
 import board
@@ -340,6 +341,12 @@ def inspect(root, name, production=False, prepare=False):
     need(review.get('motion_frames')==[0,count-1] and all(type(i) is int for i in review['motion_frames']), 'review the full animation, including stop and recovery')
     if actors:
         performance.review(evidence['actions'],review)
+        director_path = local(root, art['motion_review'])
+        blind_path = local(root, art['blind_motion'])
+        observer = motion_review.check(read(director_path), read(blind_path), evidence['actions'],
+                                       snapshot, files[art['clip']], count, [art['author'], rid])
+        result.update(blind_motion_reviewer=observer, motion_sha256=digest(director_path),
+                      blind_sha256=digest(blind_path))
         need(review['observed'].get('motion')==book['spatial']['motion'],
              'independent observer must identify the same rig')
     if spec['format']=='2.5d':

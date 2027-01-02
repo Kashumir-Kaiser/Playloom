@@ -126,7 +126,8 @@ def art_receipt(option, root, brief):
         raise ValueError('changed proposed direction')
     if receipt['author'] != option['run_id'].strip() or receipt['clip'] != option['clip']:
         raise ValueError('wrong creator or footage')
-    return {k: receipt[k] for k in ('snapshot','reviewer','review_sha256','frames','memory')}
+    return {k: receipt[k] for k in ('snapshot','reviewer','review_sha256','frames','memory',
+        'blind_motion_reviewer','motion_sha256','blind_sha256') if k in receipt}
 
 
 def validate(manifest, root, briefs=None):
@@ -143,12 +144,15 @@ def validate(manifest, root, briefs=None):
         key = option['id'].strip()
         try:
             result = art_receipt(option, Path(root), briefs[key])
-            if result['reviewer'] in people:
+            ids={result['reviewer']}
+            if 'blind_motion_reviewer' in result:
+                ids.add(result['blind_motion_reviewer'])
+            if ids & people:
                 raise ValueError('reviewer reused or authored an option')
             error = _inspect(Path(root)/option['clip'], result['frames'])
             if error:
                 raise ValueError(error)
-            people.add(result['reviewer'])
+            people.update(ids)
             option['inspection'] = result
         except art_gate.ERRORS as e:
             issues.append(f'{key}: art blocked: {e}')

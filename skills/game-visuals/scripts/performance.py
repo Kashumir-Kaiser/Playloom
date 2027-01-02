@@ -6,6 +6,7 @@ import math
 import subprocess
 
 import anatomy
+import motion_review
 from backdrop import dot, number, vec
 import character
 import combat
@@ -236,6 +237,7 @@ def inspect(plan,art,data,files,bind,count,viewport):
                          support['mount'] in visible and art['inventory'][support['mount']]['role'] in ('surface','prop')),
                          'show actor and mount at support peak')
                     model(support['kind']).check(support,dict(b,peak=peak),rows,h,fps)
+                    motion_review.response(support["kind"],rows,h)
                     if previous and previous['kind']==support['kind']=='zero_g':
                         flight.interval(trace['frames'][a-1],rows[0],h,fps)
                     if previous and previous['kind']==support['kind']=='sword_ride' and previous['mount']==support['mount']:

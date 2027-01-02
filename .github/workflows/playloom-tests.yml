@@ -17,6 +17,6 @@ jobs:
           sudo apt-get install -y ffmpeg
       - name: Run every approved test
         env:
-          PLAYLOOM_TEST_SOURCE_SHA256: 8f7f23ec88c9a93776cdaba850acc48b2db0dc7cf443e54c9c94e0d9c655c68e
-          PLAYLOOM_TEST_IDS_SHA256: 9cd2648b87603cc62961031c6cd2336b84a19fd8271ef4a10d3bd5e60e0d2e45
+          PLAYLOOM_TEST_SOURCE_SHA256: 255c04e9869c7b06c8738d3b923b7e2e252240a8621f584fd2d66e91276e1f08
+          PLAYLOOM_TEST_IDS_SHA256: bc09836677c112bf3b9efea7269d9bd46dc191be1cf4193fa0474cef84b7590b
         run: python3 -I -B tools/test_playloom.py
