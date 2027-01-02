@@ -126,6 +126,9 @@ def art_receipt(option, root, brief):
         raise ValueError('changed proposed direction')
     if receipt['author'] != option['run_id'].strip() or receipt['clip'] != option['clip']:
         raise ValueError('wrong creator or footage')
+    if brief['view'] != 'screen':
+        art = art_gate.read(art_gate.local(root,option['art']))
+        option['_world'] = art_gate.read(art_gate.local(root,art['camera']))
     return {k: receipt[k] for k in ('snapshot','reviewer','review_sha256','frames','memory',
         'blind_motion_reviewer','motion_sha256','blind_sha256') if k in receipt}
 
@@ -156,9 +159,13 @@ def validate(manifest, root, briefs=None):
             option['inspection'] = result
         except art_gate.ERRORS as e:
             issues.append(f'{key}: art blocked: {e}')
+    tracks = [o.pop('_world',None) for o in options]
     if not issues:
         try:
+            worlds = [w for w in tracks if w is not None]
+            for other in worlds[1:]:
+                art_gate.shot_camera.compare(worlds[0],other)
             art_gate.memory_gate.compare([o['inspection']['memory'] for o in options])
         except art_gate.ERRORS as e:
-            issues.append(f'incompatible memory runs: {e}')
+            issues.append(f'incompatible camera or memory runs: {e}')
     return issues

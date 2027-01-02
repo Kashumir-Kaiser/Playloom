@@ -33,10 +33,11 @@ def grid(raw, width, height):
                     for i in [4*((height*(2*y+1)//18)*width + width*(2*x+1)//32)])
 
 
-def collect(command, width, height, fps):
-    if width<=0 or height<=0 or fps not in (30,60):
+def collect(command, width, height, fps, seconds=4):
+    if (width<=0 or height<=0 or fps not in (24,30,60)
+        or type(seconds) is not int or seconds<4 or (seconds==4 and fps==24)):
         raise ValueError('invalid presentation mode')
-    count = fps * 4
+    count = fps * seconds
     rows, samples = [], []
     start = time.time_ns()
     with subprocess.Popen(command, stdin=subprocess.PIPE, stdout=subprocess.PIPE, start_new_session=True) as child:
@@ -62,13 +63,17 @@ def collect(command, width, height, fps):
         finally:
             if child.poll() is None:
                 os.killpg(child.pid,signal.SIGKILL)
-    return dict(protocol='rgba-rss-v1', pid=child.pid, viewport=[width, height], fps=fps,
+    result = dict(protocol='rgba-rss-v1', pid=child.pid, viewport=[width, height], fps=fps,
                 host=platform.platform(), boot=Path('/proc/sys/kernel/random/boot_id').read_text().strip(),
                 command=command, start_ns=start, end_ns=time.time_ns(), rows=rows, samples=samples)
+    if seconds!=4:
+        result.update(protocol='rgba-rss-v2',seconds=seconds)
+    return result
 
 
 if __name__ == '__main__':
     parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument('--seconds',type=int,default=4,help='one replay loop duration in seconds')
     parser.add_argument('root', type=Path)
     parser.add_argument('art')
     parser.add_argument('renderer')
@@ -76,7 +81,7 @@ if __name__ == '__main__':
     parser.add_argument('internal_height',type=int)
     parser.add_argument('width', type=int)
     parser.add_argument('height', type=int)
-    parser.add_argument('fps', choices=[30,60], type=int)
+    parser.add_argument('fps', choices=[24,30,60], type=int)
     parser.add_argument('command', nargs=argparse.REMAINDER)
     args = parser.parse_args()
     import art_gate
@@ -92,8 +97,8 @@ if __name__ == '__main__':
     profile = (args.root / read(art_gate.local(args.root,args.art))['profile']).resolve()
     profile.relative_to(args.root.resolve())
     signal.signal(signal.SIGALRM, expired)
-    signal.alarm(3600)
-    data = collect(args.command, args.width, args.height, args.fps)
+    signal.alarm(max(3600,args.seconds*120))
+    data = collect(args.command, args.width, args.height, args.fps,args.seconds)
     signal.alarm(0)
     if before != fingerprint():
         raise ValueError('build, assets or replay changed while profiling')

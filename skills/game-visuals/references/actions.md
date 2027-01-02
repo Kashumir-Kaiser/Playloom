@@ -47,7 +47,34 @@ For each actor, partition every decoded frame once in order. Use inclusive indic
 - **hit** covers a receiving actor. Lock a nonzero world impulse `direction` and matching outcome. For connections lock one shared `event` ID. Emit it in both rows' `events` lists exactly once at `contact`, the attack peak, before maximum recoil. Log the attacker's XYZ contact `point`. Check both actors' separation, weapon or limb proximity, receiver geometry and response. Export `head` for head-level contacts. A miss has none of these contact markers. Capture separate beats for repeated impacts.
 - **chant, prayer, cast** lock `mode` and a descriptive `cue` tied to the reference. Record the actual cue index as beat `cue`, within one frame of peak. A `stroke` moves a wrist in torso space through preparation and recovery. Cast requires stroke. A `hold` locks `pose` as two (wrist − same shoulder)/height vectors in world axes and `channel` as breath or mouth. Each held frame carries that channel's two XYZ chest or lip landmarks. Show a measured opening or closure with intermediate positions on either side of the cue. Use optional `contact:"palms"` only when intended. Log `palm` as the two skin contact points throughout a hold or at stroke peak. Confirm sound sync yourself.
 - **[Horse, flying sword, car, plane and free flight](carriers.md)** may be the main action or the support for another action.
-- **articulation** requires a genuinely different body plan. Use `motion:"other"` and a specific `rig` on that actor and on the spatial plan if primary. Record one action with matching `action` start/peak/end and `motion` rows of `frame,root,joints` in camera world units. Record at least two distinct landmarks and multi-frame articulation relative to the root both ways. A primary 3D nonhuman uses the quality file as its trace. Require dedicated constraints for each creature or mechanism in the project tests.
+- **articulation** requires a genuinely different body plan. Use `motion:"other"` and a specific `rig` on that actor and on the spatial plan if primary. Record one action with matching `action` start/peak/end and `motion` rows of `frame,root,joints` in camera world units. Record at least two distinct landmarks and multi-frame articulation relative to the root both ways. A primary 3D nonhuman uses the quality file as its trace. Use a dedicated profile for repeated combat actions.
+
+## Grounded fox combat
+
+Set `motion:"other"`, a specific descriptive `rig`, and `rig_profile:"fox_quadruped"` on the actor. The spatial plan also identifies the rig when the fox is primary. Each action has a unique `id`, `kind`, and concrete `reference`. For example, a fox can receive two hits, swipe at the hero, receive a third hit, and fall. Partition all decoded frames into contiguous beats, including the transitions.
+
+| Kind | Locked fields | Additional beat fields |
+| --- | --- | --- |
+| `strike` | `limb:"paw"` and `side:0` or `1`, or `limb:"bite"` with no side. `outcome` is hit, block or miss. | `load`, plus `contact,point` for a connection |
+| `hit` | `direction` as a nonzero world impulse vector, `outcome` hit or block | `contact` before peak |
+| `recover` | No combat fields. Follows a strike or hit. | None |
+| `defeat` | `direction` aligned with the preceding hit. Follows a hit with outcome hit and ends the sequence. | None |
+
+Connected strikes and hits require a shared `event` ID with the counterpart, including a biped counterpart. A miss has no event or contact fields. Export the ID once in each actor's frame `events` list at the same contact frame. The attacker's point must touch the striking surface and the receiver's skeleton. The incoming surface motion must agree with the receiver's impulse direction. Inspect both actors in the rendered scene.
+
+Each fox trace has the common actor, file hashes, height, units per world and beats. Export `frames` in the same world basis as the biped and camera. Each frame has `index,root,com,joints,planted`, with optional `support` for a moving ground origin. `joints` contains these world-space XYZ landmarks.
+
+| Field | Shape |
+| --- | --- |
+| `shoulder,elbow,wrist` | Two foreleg landmarks, side 0 then side 1 |
+| `hip,knee,hock` | Two hindleg landmarks, side 0 then side 1 |
+| `paw` | Four sole points, fore 0, fore 1, hind 0, hind 1 |
+| `neck,head,muzzle,tail_base,tail_mid,tail_tip` | One XYZ point each |
+| `planted` | Four booleans in paw order |
+
+For defeat, a grounded body contact can be recorded as `body_contact:{"joint":"hip","point":[x,y,z]}`. The joint can be neck, head, tail_base, shoulder or hip. The final two frames require body contact. A hit immediately before defeat holds its directional response into the collapse. Other hits show sampled recovery. Capture the actual mass center, preserve bone lengths and keep planted paws fixed relative to the support. A paw strike transfers weight toward the supporting paws. A bite transfers weight forward. Show linked movement, braking, recoil and settling. The defeat rolls or collapses with foreleg and hindleg articulation.
+
+Export `contacts` with an `index`, actor-only binary mask path `mask`, and four projected `paws` in pixels. Include each beat's end. When a sampled frame has a body contact, also export its projected `body_point`. Review the actual masks and footage alongside the joint trace. The same blind action review and unique observations apply to every beat.
 
 ## Review
 

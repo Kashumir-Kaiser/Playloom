@@ -140,9 +140,17 @@ if sys.stdin.buffer.read(1)!=b'!': raise RuntimeError('completion')
             row.update(frame=frame,hero=[0,0,-1],near_px=20,far_px=10,
                        draws=dict(gate=[.35,.25,.14,.5],castle=[.5,.35,.12,.3],
                                   hero=[.45,.6,.1,.3],sky=[0,0,1,.2]))
+        framing = dict(shots=[dict(id='gate',start=0,end=120,camera_mode='locked')],
+                       camera_lock=dict(yaw_deg=0,pitch_deg=0,zoom=1))
+        camera.update(framing)
+        camera['camera_track'] = [
+            dict(frame=f,position=[f/60 if f<=60 else 1+(f-60)/59,0,0],
+                 world_pose=dict(hero=dict(root=[0,0,-1],
+                     joints=dict(lip=[min(f,120-f)/100,0,-1],pivot=[0,0,0]))),
+                 **framing['camera_lock']) for f in range(120)]
         self.write('camera',camera)
         (self.root/'reference.ppm').write_bytes(b'P6\n64 36\n255\n' + bytes(range(256))*27)
-        book=dict(style='pixel', key='reference.ppm', key_sha256=gate.digest(self.root/'reference.ppm'),
+        book=dict(settlement=dict(kind='none'), cameras={'3d':framing}, style='pixel', key='reference.ppm', key_sha256=gate.digest(self.root/'reference.ppm'),
                   palette=dict(light='#FDD590',shadow='#2A3344',accent='#FF8920'))
         for k in ('design','scale','edges','materials','lighting','depth','ui_fx'):
             book[k]=k+' concrete art direction fixture'
@@ -197,6 +205,7 @@ if sys.stdin.buffer.read(1)!=b'!': raise RuntimeError('completion')
             silhouette='Panel is taller than wide',construction='The golden band defines the moving face',
             deformation='The parallel edges retain their separation',
             parts=dict(band=dict(frame=0,observation='The band meets the left post'))))
+        self.review['first_read']['place']='none'
         self.review['first_read']['actions']=[dict(kind='articulation',observation='A hinged panel rises then returns')]
         self.review['actions']=dict(open=dict(read=0,frames=[0,60,119],fit='pass',
             weight='The panel slows under its own load',continuity='The hinge remains fixed through the swing'))
@@ -221,6 +230,14 @@ if sys.stdin.buffer.read(1)!=b'!': raise RuntimeError('completion')
             'Closed against the left stop','Rotates to the raised position','Returns to the original stop'])])))
         self.write('blind',self.blind)
         self.write('director',self.director)
+
+    def test_spatial_review_preserves_place_veto(self):
+        result=gate.inspect(self.root,'art')
+        self.assertEqual(result['quality']['settlement'],dict(kind='none',sites={}))
+        self.assertIn('foliage_luma_error',result['quality'])
+        self.write('review',dict(self.review,first_read=dict(self.review['first_read'],place='village')))
+        with self.assertRaisesRegex(ValueError,'blind place'):
+            gate.inspect(self.root,'art')
 
     def test_motion_veto(self):
         for patch in [dict(reviewer='one'),dict(reviewer='two'),dict(reviewer='four'),

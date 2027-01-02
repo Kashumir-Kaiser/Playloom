@@ -19,6 +19,22 @@ def unit(v):
     return [x/length for x in v]
 
 
+def incoming(spec, beat, rows):
+    """World motion of the striking surface just before the logged contact."""
+    p=beat['peak']-beat['start']
+    side=spec['side']
+    if spec['kind']=='sword':
+        grip=rows[p]['grip']
+        axis=delta(rows[p]['tip'],grip)
+        t=max(0,min(1,dot(delta(beat['point'],grip),axis)/dot(axis,axis)))
+        def surface(r):
+            return [a+t*b for a,b in zip(r['grip'],delta(r['tip'],r['grip']))]
+    else:
+        def surface(r):
+            return r['foot' if spec.get('limb')=='foot' else 'wrist'][side]
+    return unit(delta(surface(rows[p]),surface(rows[p-1])))
+
+
 def lock(spec):
     need(specific(spec.get('reference')), 'identify the combat motion reference')
     kind, result = spec.get('kind'), spec.get('outcome')

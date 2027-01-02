@@ -6,6 +6,7 @@ import subprocess
 from functools import lru_cache
 
 from forge_bridge import digest, read
+import backdrop
 
 
 def need(ok, message):
@@ -150,7 +151,7 @@ def media(path, sha):
         result = subprocess.run(['ffprobe','-v','error','-protocol_whitelist','file','-i',str(path),
                                  '-select_streams','v:0','-count_frames','-show_entries',
                                  'stream=width,height,nb_read_frames','-of','json'],
-                                timeout=45, check=True, capture_output=True)
+                                timeout=300, check=True, capture_output=True)
         stream = json.loads(result.stdout)['streams'][0]
         need(not result.stderr, 'clip has decoding errors')
         return int(stream['nb_read_frames']), [stream['width'],stream['height']]
@@ -201,8 +202,9 @@ def inventory(art, data, landmarks, *, weightless=False):
     if landmarks:
         need(landmarks <= finite and any(roles[k]=='scenery' for k in landmarks),
              'track finite objects including distant scenery')
-        sky = data['backdrop']['sky']['mode']
-        need(('sky' in roles.values()) == (sky != 'none'), 'sky inventory mismatch')
+        skies = ([b['sky']['mode'] for b in data['backdrops'].values()]
+                 if 'backdrops' in data else [data['backdrop']['sky']['mode']])
+        need(('sky' in roles.values()) == any(sky != 'none' for sky in skies), 'sky inventory mismatch')
     # Use renderer visibility bounds, clipped and normalized to the submitted viewport.
     visible = {k: {} for k in groups}
     for row in data['samples']:
@@ -212,7 +214,7 @@ def inventory(art, data, landmarks, *, weightless=False):
             need(box(rect), 'invalid bounds for ' + name)
             visible[name][row['frame']] = rect
         if landmarks:
-            w,h = data['backdrop']['viewport_px']
+            w,h = backdrop.viewport(data)
             for name in row['landmark_px']:
                 x,y,_ = row['landmark_px'][name]
                 need(name in draws and contains(draws[name],x/w,y/h), 'probe misses visible ' + name)

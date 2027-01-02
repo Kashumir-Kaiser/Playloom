@@ -32,6 +32,12 @@ class Discovery(unittest.TestCase):
         for style in ('pixel','ink','pastel'):
             book = dict(style=style, key='scene.ppm', key_sha256=plan_gate.file_hash(self.root, image.name),
                         palette=dict(light='#ffc552', shadow='#331a63', accent='#fc5500'))
+            book['settlement'] = dict(kind='none')
+            book['cameras'] = {fmt:dict(shots=[dict(id='approach',start=0,end=120,camera_mode='locked')],
+                camera_lock=dict(yaw_deg=0,pitch_deg=0,zoom=1)) for fmt in ('2d','hd-2d','2.5d','3d')}
+            book['acting'] = dict(props={},actors=dict(hero=dict(rig='biped',front='nose',back='neck',
+                links=[['nose','neck'],['neck','hip']],actions=[dict(id='step',kind='travel',
+                start=0,peak=60,end=119,reference='Reference walk with grounded stop')])))
             book['forge'] = {fmt:dict(world='mesh' if fmt=='2.5d' else 'stage',
                 jobs=dict(hero=dict(kind='painted',groups=['hero'],action='walk',route='existing')))
                 for fmt in ('2d','2.5d','hd-2d')}

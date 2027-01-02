@@ -10,6 +10,7 @@ import motion_review
 from backdrop import dot, number, vec
 import character
 import combat
+import fox_motion
 import gesture
 import flight
 import ride
@@ -51,16 +52,31 @@ def lock(plan):
         for actor,rig in actors.items():
             specs=rig['actions']
             biped=rig['motion']=='biped'
+            fox=rig.get('rig_profile')=='fox_quadruped'
+            need(not fox or rig['motion']=='other','fox profile requires a non-biped rig')
+            need(rig.get('rig_profile') in (None,'fox_quadruped'),'unknown rig profile')
             need(identifier(actor) and isinstance(specs,list) and specs and
-                 (biped or (rig['motion']=='other' and specific(rig['rig']) and len(specs)==1)),
+                 (biped or (rig['motion']=='other' and specific(rig['rig']) and (fox or len(specs)==1))),
                  'lock each actor and body plan')
-            for spec in specs:
+            for i,spec in enumerate(specs):
                 key,kind=spec['id'],spec['kind']
                 need(identifier(key) and key not in ids and specific(spec['reference']),
                      'unique action ID and movement reference required')
                 ids.add(key)
-                need(kind in (BIPED if biped else ('articulation',)),
+                need(kind in (BIPED if biped else fox_motion.KINDS if fox else ('articulation',)),
                      'unsupported action needs a dedicated check')
+                if fox:
+                    need('carrier' not in spec,'fox combat cannot use a biped carrier')
+                    fox_motion.lock(spec)
+                    if kind=='recover':
+                        need(i>0 and specs[i-1]['kind'] in ('hit','strike'),
+                             'fox recovery must follow combat')
+                    if kind=='defeat':
+                        need(i>0 and i==len(specs)-1 and specs[i-1]['kind']=='hit'
+                             and specs[i-1]['outcome']=='hit'
+                             and dot(fox_motion.unit(spec['direction']),
+                                     fox_motion.unit(specs[i-1]['direction']))>.8,
+                             'fox defeat must follow the final directed hit')
                 need(kind not in anatomy.CARRIERS or 'carrier' not in spec,'nested carrier')
                 support=carrier(spec)
                 if support:
@@ -68,7 +84,7 @@ def lock(plan):
                          identifier(support['mount']) and support['mount'] not in actors),
                          'lock carrier reference and distinct mount')
                     model(support['kind']).lock(support)
-                if kind in COMBAT:
+                if biped and kind in COMBAT:
                     combat.lock(spec)
                 if kind in GESTURES:
                     gesture.lock(spec)
@@ -186,6 +202,16 @@ def paired(event,pair):
          and pair[0][2:5]==pair[1][2:5], 'unpaired or mistimed combat event '+event)
     attack,target=sorted(pair,key=lambda e:e[0]=='hit')
     p,r,h=attack[5],target[5],target[6]
+    if isinstance(r.get('joints'),dict):
+        segments=[(fox_motion.link_point(r,a,s),fox_motion.link_point(r,b,s,a))
+                  for a,b in fox_motion.LINKS for s in (0,1)]
+        segments += [(fox_motion.point(r,a),fox_motion.point(r,b)) for a,b in fox_motion.SPINE]
+        for a,b in segments:
+            axis=anatomy.delta(b,a)
+            along=dot(anatomy.delta(p,a),axis)/max(dot(axis,axis),1e-15)
+            if math.dist(p,[x+min(1,max(0,along))*d for x,d in zip(a,axis)])<=.12*h:
+                return
+        need(False,'contact misses the receiving fox '+event)
     # Compare to the receiver's actual segments in the common world basis.
     bones=anatomy.SEGMENTS+(('hip','shoulder'),('ankle','foot'))
     for j in (0,1):
@@ -206,7 +232,7 @@ def inspect(plan,art,data,files,bind,count,viewport):
     take=plan['takes'][art['intent']['take']]
     need(actors==set(take['actors'])==set(art['traces']),'cover every registered actor')
     fps=timing(bind(art['clip']),files[art['clip']],count)
-    actions,events,positions={},{},{}
+    actions,events,positions,combat_directions={},{},{},{}
     for actor,rig in take['actors'].items():
         trace=read(bind(art['traces'][actor]))
         need(trace['actor']==actor and all(trace[k+'_sha256']==files[art[k]]
@@ -214,20 +240,29 @@ def inspect(plan,art,data,files,bind,count,viewport):
         camera=actor_camera(data,actor,take['hero'])
         specs,beats=rig['actions'],trace['beats']
         spans=timeline(specs,beats,count)
+        fox=rig.get('rig_profile')=='fox_quadruped'
         if rig['motion']=='biped':
             supports=[((carrier(s) or s)['kind'],a,z) for s,(_,a,z) in zip(specs,spans)]
             anatomy.check(trace,count,camera,supports,fps)
             anatomy.joint_planes(trace['frames'])
             anatomy.visible_contacts(trace,viewport,bind,supports)
+        elif fox:
+            fox_motion.validate(trace,count,camera,fps,spans)
+            fox_motion.contacts(trace,viewport,bind,spans)
         else:
             b=beats[0]
             need(character.motion(trace,rig,camera,count)==[b[k] for k in ('start','peak','end')],
                  'rig and action phases differ')
         previous=None
-        for spec,b,(kind,a,z) in zip(specs,beats,spans):
+        for index,(spec,b,(kind,a,z)) in enumerate(zip(specs,beats,spans)):
             need(any(r['frame']==b['peak'] and actor in r['draws'] for r in data['samples']),
                  'sample each actor at its action peak')
-            if kind!='articulation':
+            if fox:
+                rows=trace['frames'][a:z+1]
+                h=trace['height']
+                into_defeat=index+1<len(specs) and specs[index+1]['kind']=='defeat'
+                fox_motion.check(spec,b,rows,h,fps,into_defeat)
+            if kind!='articulation' and not fox:
                 rows=trace['frames'][a:z+1]
                 h=trace['height']
                 support=carrier(spec)
@@ -249,14 +284,6 @@ def inspect(plan,art,data,files,bind,count,viewport):
 
                 if kind in COMBAT:
                     combat.check(spec,b,rows,h,fps)
-                    if 'event' in spec:
-                        contact=b['contact']
-                        world=next((r['hero'] for r in camera['samples'] if r['frame']==contact),None)
-                        need(world is not None,'sample every combat contact in the camera log')
-                        positions[(actor,contact)]=(world,trace['frames'][contact]['root'])
-                        point=trace['frames'][contact] if kind=='hit' else b['point']
-                        events.setdefault(spec['event'],[]).append((
-                            kind,actor,contact,spec['outcome'],trace['units_per_world'],point,h))
                 else:
                     need(not any(r.get('events') for r in rows),'unmatched combat event')
                 if kind in GESTURES:
@@ -266,6 +293,21 @@ def inspect(plan,art,data,files,bind,count,viewport):
                 if kind=='reach':
                     need(spec['target'] in art['inventory'],'unknown reach target')
                     reach(spec,b,rows,h)
+            if kind in COMBAT and 'event' in spec:
+                contact=b['contact']
+                world=next((r['hero'] for r in camera['samples'] if r['frame']==contact),None)
+                need(world is not None,'sample every combat contact in the camera log')
+                positions[(actor,contact)]=(world,trace['frames'][contact]['root'])
+                point=trace['frames'][contact] if kind=='hit' else b['point']
+                event=spec['event']
+                events.setdefault(event,[]).append((
+                    kind,actor,contact,spec['outcome'],trace['units_per_world'],point,h))
+                if fox:
+                    combat_directions.setdefault(event,{})['fox']=True
+                if kind=='hit':
+                    combat_directions.setdefault(event,{})['response']=fox_motion.unit(spec['direction'])
+                else:
+                    combat_directions.setdefault(event,{})['attack']=(fox,spec,b,rows)
             actions[spec['id']]=dict(actor=actor,kind=kind,frames=sorted(
                 {b[k] for k in ('start','load','contact','peak','cue','carrier_peak','end') if k in b}))
             if carrier(spec):
@@ -276,6 +318,13 @@ def inspect(plan,art,data,files,bind,count,viewport):
                                                          viewport,a,rows,h)
     for event,pair in events.items():
         paired(event,pair)
+        direction=combat_directions[event]
+        if direction.get('fox'):
+            need('attack' in direction and 'response' in direction,'missing fox combat direction')
+            fox,spec,beat,rows=direction['attack']
+            incoming=(fox_motion if fox else combat).incoming(spec,beat,rows)
+            need(dot(incoming,direction['response'])>.15,
+                 'fox contact response opposes the incoming strike')
         first,second=pair
         (wa,ra),(wb,rb)=(positions[(e[1],e[2])] for e in pair)
         need(abs(math.dist(wa,wb)*first[4]-math.dist(ra,rb))<=.025*min(first[6],second[6]),

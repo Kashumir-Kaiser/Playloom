@@ -9,6 +9,10 @@ Four Codex skills for game design, art, development and playtesting.
 | [game-production](skills/game-production/SKILL.md) | Builds approved features, runs tests, and queues each deliverable for review. |
 | [game-blind-player-qa](skills/game-blind-player-qa/SKILL.md) | Tests what a first-time player can discover without hints. |
 
+## Release rule
+
+Keep every comparison private until **all** options pass. The [independent publisher](skills/game-visuals/references/publication.md) checks the approved test set and reruns native validation from a clean checkout. Only its complete output is eligible for delivery. The original Cloudwillow R7 failures run in CI.
+
 ## Install
 
 Run from your game project in Bash or Git Bash. Use Python 3.11+, FFmpeg and FFprobe. Each visual option, art inspection and blind playtest needs a fresh Luna 6.0 agent. The commands below are for a fresh install. For upgrades, back up local changes and replace all four skill directories together.

@@ -11,6 +11,10 @@ import grounding
 import performance
 import motion_review
 import memory_gate
+import acting
+import settlement
+import shot_camera
+import shot_light
 import backdrop
 import board
 import hd2d
@@ -89,12 +93,52 @@ def briefs(axis, ids, table):
         need(len({s[name] for s in table.values()}) == 1, 'keep the same ' + name)
 
 
+# Withdrawn deliveries. Re-encodes still have to pass every structural check below.
+WITHDRAWN = {
+    "6d9f8087321a7de3d412ac65b643afff2ceeeb4d78c0749798b0af43b06813ce",
+    "63cb082a040edb26e793c864c0369fd73fc4429af6906b6741683e734be46ee1",
+}
+
+
+def eligible(sha):
+    need(sha not in WITHDRAWN, 'withdrawn Cloudwillow R7 footage')
+
+
+def direction(book, spec):
+    if spec['view'] == 'screen':
+        return None
+    take = book.get('spatial', {}).get('takes', {}).get(spec.get('take'))
+    settlement.lock(book['settlement'])
+    # Mechanisms use the existing mechanical articulation trace. Living actors
+    # additionally need intent, facing, holds, attachments and contact evidence.
+    if take and any(rig['motion'] != 'other' or any(a['kind'] != 'articulation'
+                for a in rig['actions']) for rig in take['actors'].values()):
+        acting.lock(book['acting'])
+        need(book['acting']['actors'].keys() == take['actors'].keys(), 'acting roster differs from take')
+        for key, rig in take['actors'].items():
+            kind = book['acting']['actors'][key]['rig']
+            if rig['motion'] == 'biped':
+                need(kind == 'biped', 'biped needs a biped acting rig')
+            if rig.get('rig_profile') == 'fox_quadruped':
+                need(kind == 'quadruped', 'name all four feet')
+    if take and 'acting' in book:
+        need(all(rig['actions'][-1]['end']+1==book['cameras'][spec['format']]['shots'][-1]['end']
+                 for rig in book['acting']['actors'].values()), 'acting and shot timelines differ')
+    config = book['cameras'][spec['format']]
+    shot_camera.shots(config, config['shots'][-1]['end'])
+    need(isinstance(config['camera_lock'], dict), 'lock the camera before rendering')
+    return config
+
+
 def register(root, axis, ids, table):
     designs=set()
     for spec in table.values():
         book=scene.lock(spec, lambda name: local(root,name), register=True)
         take=book.get('spatial',{}).get('takes',{}).get(spec.get('take'))
-        designs.add((book['design'],json.dumps(take,sort_keys=True)))
+        config = direction(book, spec)
+        timeline = [(s['id'],s['start'],s['end']) for s in config['shots']] if config else []
+        designs.add((book['design'],json.dumps([take,book.get('acting'),book.get('settlement'),timeline],
+                                              sort_keys=True)))
     need(len(designs)==1,'compare the same scene, actors and actions')
     briefs(axis, ids, table)
 
@@ -187,6 +231,7 @@ def inspect(root, name, production=False, prepare=False):
         return p
     for key in ('clip','build','camera','replay'):
         bind(art[key])
+    eligible(files[art['clip']])
     if not production:
         profile = read(bind(art['profile']))
         bind(art['driver'])
@@ -229,7 +274,7 @@ def inspect(root, name, production=False, prepare=False):
     if data['world']=='layers' and spec['view']!='screen':
         warnings.extend(grounding.maps(art, spec, assets, viewport, bind, home=location(root), camera=data))
     if landmarks:
-        need(viewport == data['backdrop']['viewport_px'], 'camera viewport differs from video')
+        need(viewport == backdrop.viewport(data), 'camera viewport differs from video')
     criteria = CHECKS + (('background',) if landmarks else ())
     if spec['format'] == hd2d.PROFILE:
         criteria += hd2d.CRITERIA
@@ -237,16 +282,32 @@ def inspect(root, name, production=False, prepare=False):
         need(files[art['effects_on']] != files[art['effects_off']], 'identical HD-2D frames')
         hd2d.compare(local(root,art['clip']), on, off, data['hd2d'])
     evidence = {}
+    config = direction(book, spec)
+    if config is not None:
+        need(all(data[k] == config[k] for k in ('shots','camera_lock'))
+             and art.get('camera_cues',{}) == config.get('camera_cues',{}),
+             'camera or cues differ from registered direction')
+        shot_camera.check(art, data, count)
+        if data['actor']=='sprite':
+            need(all(actors <= row['pose_ids'].keys() for row in data['camera_track']),
+                 'missing sprite pose for registered actor')
+        evidence['settlement'] = settlement.check(art, data, book, count, bind)
+        if actors and 'acting' in book:
+            evidence['acting'] = acting.check(art, data, book, count, bind)
+            criteria += ('acting',)
+        if spec['format'] in ('hd-2d', '2.5d'):
+            evidence['lighting'] = shot_light.check(art, data, bind, count, bind(art['clip']))
+            criteria += ('shot_lighting',)
     if spec['format'] in ('2.5d','3d'):
         quality = read(bind(art['quality']))
         clip = local(root,art['clip'])
         try:
             if spec['format']=='2.5d':
                 criteria += ('sprite_shading','prop_volume')
-                evidence = hybrid.inspect(quality,art,book['spatial'],bind,visible,clip,weightless=weightless)
+                evidence.update(hybrid.inspect(quality,art,book['spatial'],bind,visible,clip,weightless=weightless))
             else:
                 criteria += ('character_scale','animation','foliage_stability','render_treatment')
-                evidence = character.inspect(quality,art,book['spatial'],bind,data,visible,clip,count,viewport)
+                evidence.update(character.inspect(quality,art,book['spatial'],bind,data,visible,clip,count,viewport))
         except subprocess.SubprocessError as exc:
             raise ValueError('cannot decode spatial evidence') from exc
     if actors:
@@ -323,6 +384,15 @@ def inspect(root, name, production=False, prepare=False):
         need(type(observed) is bool and (not observed or scene.explicit_low_poly_source(spec.get('low_poly_request'))),
              'review visible faceting against explicit low-poly authorization')
     scene.review(review['assets'], visible, seen)
+    if config is not None:
+        settlement.review(evidence['settlement'], review)
+    if actors and 'acting' in book:
+        need(all(set(a['frames']) <= seen for a in evidence['acting'].values()),
+             'review the preparation, peak and recovery of every action')
+    if spec['format'] in ('hd-2d','2.5d'):
+        need(set(evidence['lighting'])=={s['id'] for s in config['shots']}, 'review lighting in every shot')
+        need(all(p['frame'] in seen for e in art['shot_lights'] for p in e['probes']),
+             'review all shot lighting comparisons')
     if spec['format'] == hd2d.PROFILE:
         need(data['hd2d']['frame'] in seen, 'review the matched lighting frames')
     result.update(reviewer=rid, review_sha256=digest(review_path), frames=sorted(seen))

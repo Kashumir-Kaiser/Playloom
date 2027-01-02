@@ -32,7 +32,53 @@ def basis(row):
     return r, u, f
 
 
-def validate(spec, data):
+def viewport(data):
+    """One output size across all shot-local worlds."""
+    if 'backdrops' not in data:
+        return data['backdrop']['viewport_px']
+    need('backdrop' not in data,'choose a single backdrop or shot-local backdrops')
+    shots=data['backdrops']
+    need(isinstance(shots,dict) and len(shots)>=2
+         and all(isinstance(k,str) and k.strip()==k and k for k in shots),
+         'identify at least two shots')
+    sizes=[b['viewport_px'] for b in shots.values()]
+    need(all(s==sizes[0] for s in sizes),'shots must share the output viewport')
+    return sizes[0]
+
+
+def shot_backdrop(data,row):
+    return data['backdrops'][row['shot']] if 'backdrops' in data else data['backdrop']
+
+
+def validate(spec,data):
+    """Validate each continuous shot in its own world and camera basis."""
+    if spec['format'] in ('2d','hd-2d'):
+        return set()
+    if 'backdrops' not in data:
+        return validate_single(spec,data)
+    viewport(data)
+    shots=data['backdrops']
+    rows=data['samples']
+    groups={}
+    previous=None
+    for row in rows:
+        shot=row.get('shot')
+        need(isinstance(shot,str) and shot in shots,'sample needs a registered shot')
+        if shot!=previous:
+            need(shot not in groups,'a shot must occupy one continuous interval')
+            groups[shot]=[]
+            previous=shot
+        groups[shot].append(row)
+    need(set(groups)==set(shots),'every shot needs camera samples')
+    landmarks=set()
+    for shot,group in groups.items():
+        local=dict(data,backdrop=shots[shot],samples=group)
+        del local['backdrops']
+        landmarks.update(validate_single(spec,local))
+    return landmarks
+
+
+def validate_single(spec, data):
     """Return finite landmark IDs after checking rendered probes and camera motion."""
     if spec['format'] in ('2d', 'hd-2d'):
         return set()

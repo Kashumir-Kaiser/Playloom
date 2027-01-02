@@ -17,6 +17,12 @@ python3 -B "$V/memory_probe.py" planning A/art.json "Node Canvas CPU" 320 180 12
 - Report warm RSS, three loop medians, retained growth and the largest observed high-water mark. Block first-to-last median growth above the greater of 8 MiB and 5% of the first median, or final growth above the greater of 16 MiB and 10% of warm RSS. Investigate a rising trend even below these limits. A short stable run does not establish long-session safety.
 - Separate pass/fail from ranking. If runtime, internal resolution or memory accounting differs, report costs for these implementations only. Measure target hardware before predicting requirements. Do not convert transfer timings into gameplay FPS.
 
+For longer captures, place `--seconds 30` before the positional arguments and use 24, 30 or 60 FPS. The driver repeats the entire declared scenario at each loop boundary. Extended profiles use `rgba-rss-v2` and record `seconds`. The gate checks the decoded video cadence and duration and compares the RGB grid at every frame. The default four-second 30/60 FPS probe retains `rgba-rss-v1` and its original discovery checks.
+
+## Shot-local backdrops
+
+For a mesh sequence with multiple shots, replace `backdrop` in the camera data with `backdrops`, a map from shot IDs to the existing backdrop object. Add `shot` to every camera sample. Each shot occupies one continuous interval and needs at least three samples. All shots share the output viewport. Each independently needs finite landmarks, correct projections and a translation probe. A directional sky also needs a rotation probe. Place fixed-camera diagnostics in the corresponding shot's `diagnostic` list. Keep the single-shot format unchanged for one continuous scene.
+
 ## Movement
 
 Follow the [action contract](actions.md). Log each biped in `traces` with standing `height`, `units_per_world` (trace units per camera-world unit), `frames`, `contacts` and action evidence. Export actual joints before projection and snapping, including occluded limbs. Hand-drawn animation needs frame-specific landmarks and actual draw transforms. Missing or guessed data blocks approval.
