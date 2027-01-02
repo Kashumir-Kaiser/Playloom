@@ -5,7 +5,7 @@ Four Codex skills for game design, art, development and playtesting.
 | Skill | What it does |
 | --- | --- |
 | [game-preproduction](skills/game-preproduction/SKILL.md) | Clarifies design choices, compares playable prototypes, and stops for approval. |
-| [game-visuals](skills/game-visuals/SKILL.md) | Processes sprites and backgrounds with Agent Sprite Forge. Checks geometry, camera and art quality before each preview. |
+| [game-visuals](skills/game-visuals/SKILL.md) | Checks Forge sources, animation, maps, framing and visual quality before each preview. |
 | [game-production](skills/game-production/SKILL.md) | Builds approved features, runs tests, and queues each deliverable for review. |
 | [game-blind-player-qa](skills/game-blind-player-qa/SKILL.md) | Tests what a first-time player can discover without hints. |
 
@@ -18,7 +18,7 @@ git clone --depth 1 https://github.com/Kashumir-Kaiser/Playloom.git ../Playloom
 mkdir -p .agents/skills
 cp -Rn ../Playloom/skills/game-* .agents/skills/
 python3 .agents/skills/game-visuals/scripts/forge_bridge.py --home .playloom/forge install
-python3 -m pip install -r .playloom/forge/requirements.txt
+python3 -m pip install -r .playloom/forge/requirements.txt -r .playloom/forge/requirements-codeart.txt
 ```
 
 [Forge setup and offline install](skills/game-visuals/references/forge.md) · [Rendering checks](skills/game-visuals/references/rendering.md) · [Evidence format](skills/game-visuals/references/evidence.md)
@@ -43,7 +43,7 @@ Each comparison locks the proposed view before rendering. A missing, rejected or
 
 ## Verify a change
 
-Run `python3 -I -B tools/test_playloom.py` from this repository for the complete Playloom suite. Missing tools, test selection, skipped cases and unexpected results stop the run.
+Use the [Forge coverage and test guide](Forge-audit.md) to set up the checked dependencies. Run `python3 -I -B tools/audit_forge.py` and `python3 -I -B tools/test_playloom.py` from the repository root. Missing tools, test selection, skipped cases and unexpected results stop the run.
 
 For an actual game, [lock the tests and proof obligations](skills/game-production/references/verification.md) before implementation. The production checker runs the exact approved methods against a frozen build. Every owned function needs a checked contract. Version 1 registries and saved test logs cannot authorize completion.
 

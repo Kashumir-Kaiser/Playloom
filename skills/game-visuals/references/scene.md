@@ -37,7 +37,7 @@ Store the approved image and a JSON file such as `look.json` under the evidence 
 
 Treat swatches as value and color roles. Let distance, surface and light modify them. Keep the same style book when changing view or format. Record how a pixel cluster translates to a mesh texture or how the scene changes at night. Reopen the art decision before replacing the standard. In production copy the chosen `style_sha256` to the QA registry. If the project already has an approved look, use that book's digest.
 
-For every actor, add [action evidence](actions.md). For a 2.5D or 3D option, include the [spatial targets](spatial.md) in the same book before registration.
+Add the [per-format Forge plan](forge.md) before registering a 2D, HD-2D, 2.5D or textured 3D view. For every actor, add [action evidence](actions.md). For a 2.5D or 3D option, include the [spatial targets](spatial.md) in the same book before registration.
 
 ## Inventory and observations
 

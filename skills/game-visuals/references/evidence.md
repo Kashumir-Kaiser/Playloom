@@ -25,7 +25,7 @@ Copy the registered brief including the selected `take` for actors and computed 
   "intent":{"take":"ford","style_sha256":"digest from registered brief","kind":"2d","format":"2d","projection":"orthographic","view":"side","style":"pixel","stylebook":"look.json"},
   "approval":{"status":"approved","source":"director:discovery sample","sha256":["sha256 of each reference"]},
   "references":["look.png","exports/master/source.png","exports/map/background.png"],
-  "forge":"exports/forge.json",
+  "forge":"exports/jobs.json",
   "assets":["A/game.js","A/background.png","A/sheet-1.png","A/sheet-2.png","A/sheet-3.png","A/sheet-4.png"],
   "build":"A/game.html","clip":"A/demo.mp4","camera":"A/camera.json",
   "traces":{"hero":"A/pose.json"},"driver":"A/bench.cjs",
@@ -33,7 +33,7 @@ Copy the registered brief including the selected `take` for actors and computed 
 }
 ```
 
-Follow the [memory and movement checks](runtime.md) for every format. Complete the example with the [inventory](scene.md#inventory-and-observations) mapping each visible group to its sources. List every runtime source and asset. Never place private keys, credentials or confidential briefs in an evidence bundle. Bind imported frame and map bytes to the matching Forge export. A mesh world requires `geometry_source`. Pure mesh or native vector/UI work with no raster art uses `"raster":false` and `source_credit`. Sprite actors always require Forge. XR also requires `stereo_capture`.
+Follow the [memory and movement checks](runtime.md) for every format. Complete the example with the [inventory](scene.md#inventory-and-observations) mapping each visible group to its sources. List every runtime source and asset. Never place private keys, credentials or confidential briefs in an evidence bundle. Bind imported frame and map bytes to the matching Forge export. A mesh world requires `geometry_source`. Only untextured meshes may omit the [Forge manifest](forge.md) with `"raster":false` and `source_credit`. List external textures and byte-identical copies of embedded glTF images in `assets`. XR also requires `stereo_capture`.
 
 For production use `"stage":"production"`, user approval evidence under `message:` or an approved `project:` record and the exact registry artifact as build. Add `--production` to both commands. Attach technical profiling to the QA row. A short integration replay shows static assets and UI in use.
 
@@ -70,7 +70,7 @@ python3 "$V" prepare planning A/art.json --board planning/A/inspection.html
 python3 "$V" check planning A/art.json
 ```
 
-Use a new board filename for each revision. For actors save the [blind action read and weight checks](actions.md#review). Save the [clip-only first read and per-asset findings](scene.md#inventory-and-observations). The reviewer writes `review.json` with the actual `reviewer` run ID, `model` set to `gpt-6-luna`, `fork_turns` set to `none`, exact `snapshot`, `status` of `pass` or `fail`, `blockers` array, and `observed` object with independently identified `format`, `projection` and `view`. List inspected sample numbers under `frames` including frame zero, a sample at 1–3 seconds and the last sample during the fourth second for demos. Record one specific finding per key in `notes` and address every warning under `warning_resolution`.
+Use a new board filename for each revision. For actors save the [blind action read and weight checks](actions.md#review). Save the [clip-only first read and per-asset findings](scene.md#inventory-and-observations). The reviewer writes `review.json` with the actual `reviewer` run ID, `model` set to `gpt-6-luna`, `fork_turns` set to `none`, exact `snapshot`, `status` of `pass` or `fail`, `blockers` array, and `observed` object with independently identified `format`, `projection` and `view`. List inspected sample numbers under `frames` including frame zero, a sample at 1–3 seconds and the last sample during the fourth second for demos. Record one specific finding per key in `notes` and address every warning under `warning_resolution`. Use an ordered array of objects with the exact `warning` from prepare and a distinct `resolution` describing its in-game disposition.
 
 | Key | Required observation |
 | --- | --- |

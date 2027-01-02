@@ -29,7 +29,7 @@ class Grounding(unittest.TestCase):
         self.root = Path(tmp.name)
         self.clip,self.plate = (self.root/name for name in ('game.mkv','plate.mkv'))
 
-    def gait(self,gap=0,flex=4,drift=0,pixel_slip=0):
+    def gait(self,gap=0,flex=4,drift=0,pixel_slip=0,landing=0):
         clean,game,rows = [],[],[]
         for i in range(7):
             planted = 0<i<6
@@ -44,7 +44,7 @@ class Grounding(unittest.TestCase):
                 paint(frame,x-4+(pixel_slip if i==3 else 0),y-14,9,14,21)
                 screen.append(dict(sole=[x,45 if planted else 35],ground=[x,45],
                                    fetlock=[x,25+(flex if i==3 else 0)]))
-                feet.append([x+drift*i,0,0])
+                feet.append([x+drift*i+(landing if i==0 else 0),0,0])
             game.append(frame)
             rows.append(dict(mount=dict(screen=screen,hoof=feet,planted=[planted]*4,
                                         saddle=[0,40 if planted else 44,0])))
@@ -54,6 +54,23 @@ class Grounding(unittest.TestCase):
 
     def test_contact_load_and_release(self):
         self.assertEqual(self.gait(),[[i,1,3,5] for i in range(4)])
+
+    def test_acceleration_cannot_snap_the_hoof_into_stance(self):
+        with self.assertRaisesRegex(ValueError,'snaps into contact'):
+            self.gait(landing=10)
+
+    def test_no_relabeling_a_background_as_the_prop(self):
+        from test_aspect import Aspect
+        sample = Aspect()
+        self.addCleanup(sample.doCleanups)
+        sample.setUp()
+        sample.plan_data['layers'][1].update(id='lamp',role='prop')
+        sample.art['inventory']['lamp'] = sample.art['inventory'].pop('verge')
+        sample.generate()
+        self.assertIsInstance(sample.check(),list)
+        sample.art['inventory']['lamp']['sources'] = ['sky.png']
+        with self.assertRaisesRegex(ValueError,'differs from runtime layer'):
+            sample.check()
 
     def test_shadow_under_floating_hoof(self):
         with self.assertRaisesRegex(ValueError,'no readable sole'):
@@ -130,21 +147,7 @@ class Grounding(unittest.TestCase):
         with self.assertRaisesRegex(ValueError,'wrong layer order'):
             check()
 
-    def test_no_relabeling_a_background_as_the_prop(self):
-        self.lamp()
-        import json
-        files = ['0without_both.pgm','0without_front.pgm']
-        layers = [dict(id=name,source_sha256=grounding.digest(self.root/f))
-                  for name,f in zip(('sky','lamp'),files)]
-        data = dict(schema='generate2dmap.parallax_validation.v2',passed=True,issues=[],
-                    viewport=SIZE,layers=layers,warnings=[])
-        (self.root/'parallax.json').write_text(json.dumps(data))
-        art = dict(parallax='parallax.json',inventory={
-            'sky':dict(layer=0,sources=files[:1]),'lamp':dict(layer=1,sources=files[1:])})
-        assets = {g['source_sha256'] for g in layers}
-        def check():
-            return grounding.maps(art,{'view':'side'},assets,SIZE,self.root.joinpath)
-        self.assertEqual(check(),[])
-        art['inventory']['lamp']['sources']=files[:1]
-        with self.assertRaisesRegex(ValueError,'differs from runtime layer'):
-            check()
+    def test_parallax_requires_source_plan(self):
+        art = dict(parallax='parallax.json')
+        with self.assertRaisesRegex(ValueError,'plan and report'):
+            grounding.maps(art,{'view':'side'},set(),SIZE,self.root.joinpath)

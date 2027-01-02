@@ -17,7 +17,9 @@ import hd2d
 import hybrid
 import character
 import scene
-from forge_bridge import LOCK, digest, read
+from forge_bridge import digest, read, location
+import forge_gate
+from forge_gate import forge
 
 VIEWS = ('side', 'front', 'top-down', 'oblique', 'isometric', 'first-person',
          'third-person', 'screen', 'xr')
@@ -166,58 +168,6 @@ def local(root, name):
     return path
 
 
-def forge(path, assets, refs, sprite):
-    meta = read(path)
-    need(meta['commit'] == LOCK['commit'] and meta['route'] in ('host_image','existing','api')
-         and text(meta['credit']), 'unverified Forge revision, route or credit')
-    outputs = meta['outputs']
-    for name, sha in outputs.items():
-        need(digest(local(path.parent, name)) == sha, 'changed Forge output ' + name)
-    def report(name):
-        need(name in outputs, 'missing Forge output ' + name)
-        return read(local(path.parent, name))
-    doctor = report('doctor.json')
-    need(doctor['overall'] in ('OK','WARN'), 'Forge preflight failed')
-    if meta['route'] == 'host_image':
-        need('image_gen' in doctor['host']['tools'], 'missing image route declaration')
-    warnings = []
-    if sprite:
-        master = report('master/master.json')
-        pipeline = report('sprite/pipeline-meta.json')
-        qc = report('qc/sheet-qc.json')
-        need(master['route'] == meta['route'] and master['identity_recap']
-             and meta['master_source'] in refs and master['provenance']['source_sha256'] == meta['master_source']
-             and meta['master_source'] in outputs.values(),
-             'missing approved sprite master')
-        frames = meta['frames']
-        need(frames and len(set(frames)) == len(frames) == pipeline['qc_summary']['valid_frame_count']
-             and all(outputs[f] in assets for f in frames), 'runtime frames differ from Forge export')
-        need([outputs[f] for f in frames] == [item['sha256'] for item in qc['inputs']]
-             and pipeline['provenance']['input_sha256'] == meta['sheet_source'],
-             'sprite QC covers a different sheet or frame order')
-        need(pipeline['schema'] == 'generate2dsprite.pipeline_meta.v2'
-             and qc['schema'] == 'generate2dsprite.sheet_qc.v1' and qc['check'] == 'frames'
-             and pipeline['anchor_mode'] == 'feet' and not any(c['status'] == 'fail' for c in qc['checks']),
-             'invalid Forge QA')
-        need(pipeline['qa']['status'] in ('pass','warn') and qc['status'] in ('pass','warn')
-             and not any(pipeline[k] for k in ('empty_frames','output_edge_touch_frames','paste_clamped_frames')),
-             'sprite QA failed or clipped')
-        warnings.extend(master['warnings'])
-        warnings.extend(c['id'] for c in qc['checks'] if c['status'] == 'warn')
-        if pipeline['qa']['status'] == 'warn':
-            warnings.append('pipeline')
-    if 'map_source' in meta:
-        d = report('map/conform.json')
-        need(d['schema'] == 'generate2dmap.conform.v1'
-             and d['source']['sha256'] == meta['map_source'] and d['qa']['status'] == 'pass'
-             and d['output']['sha256'] == outputs['map/background.png']
-             and outputs['map/background.png'] in assets, 'map QA failed or wrong background')
-        warnings.extend(d['warnings'])
-    else:
-        need(sprite, 'missing Forge map')
-    return warnings
-
-
 def inspect(root, name, production=False, prepare=False):
     path = local(root, name)
     art = read(path)
@@ -250,7 +200,6 @@ def inspect(root, name, production=False, prepare=False):
     data = read(local(root, art['camera']))
     actors = {k for k,g in art['inventory'].items() if g['role']=='actor'}
     camera(spec, data, articulated=bool(actors))
-    sprite = data['actor'] == 'sprite'
     if data['actor'] in ('vector','ui'):
         need(text(art['source_credit'], 8), 'missing vector/UI provenance')
     if data['world'] == 'mesh':
@@ -262,8 +211,7 @@ def inspect(root, name, production=False, prepare=False):
     if spec['view'] == 'xr':
         bind(art['stereo_capture'])
     warnings = []
-    if sprite or art.get('forge') or art.get('raster') is not False:
-        warnings = forge(bind(art['forge']), assets, refs, sprite)
+    manifest = bind(art['forge']) if forge_gate.required(art, data, bind) else None
     landmarks = backdrop.validate(spec, data) if data['world'] == 'mesh' else set()
     book = scene.lock(spec, bind)
     need(book['key'] in art['references'], 'scene reference outside approved set')
@@ -273,11 +221,13 @@ def inspect(root, name, production=False, prepare=False):
         weightless=all((performance.carrier(s) or s)['kind']=='zero_g'
                        for rig in rigs.values() for s in rig['actions'])
     visible = scene.inventory(art,data,landmarks,weightless=weightless)
+    if manifest or book.get('forge', {}).get(spec['format']):
+        warnings = forge_gate.check(root, read(manifest or bind(art['forge'])), art, book, data, bind, refs)
     count, viewport = scene.media(local(root, art['clip']), files[art['clip']])
     need(data['samples'][0]['frame'] == 0 and data['samples'][-1]['frame'] < count,
          'camera samples must start at zero and exist in the clip')
     if data['world']=='layers' and spec['view']!='screen':
-        warnings.extend(grounding.maps(art, spec, assets, viewport, bind))
+        warnings.extend(grounding.maps(art, spec, assets, viewport, bind, home=location(root), camera=data))
     if landmarks:
         need(viewport == data['backdrop']['viewport_px'], 'camera viewport differs from video')
     criteria = CHECKS + (('background',) if landmarks else ())
@@ -343,7 +293,8 @@ def inspect(root, name, production=False, prepare=False):
         need(review['observed'][key] == spec[key], 'observed ' + key + ' contradicts brief')
     notes = [review['notes'].get(key) for key in criteria]
     need(all(text(n, 16) for n in notes) and len(set(notes)) == len(notes), 'incomplete visual inspection')
-    need(not warnings or text(review.get('warning_resolution'), 24), 'unresolved Forge warnings')
+    if warnings:
+        forge_gate.resolutions(warnings, review.get('warning_resolution'))
     sampled = {row['frame'] for row in data['samples']}
     seen = set(review['frames'])
     need(all(type(i) is int for i in seen) and seen <= sampled and len(seen) >= 3 and max(seen) == max(sampled)

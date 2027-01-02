@@ -112,6 +112,9 @@ def lock(spec, resolve, register=False):
         spec.setdefault('style_sha256', sha)
     need(spec['style_sha256'] == sha, 'style book changed, reopen the art decision')
     book = read(path)
+    if register:
+        from forge_gate import plan_for
+        plan_for(book,spec)
     need(book['style'] == spec['style'], 'style differs from scene reference')
     fields = ('design','scale','edges','materials','lighting','depth','ui_fx')
     descriptions = [book[key] for key in fields]

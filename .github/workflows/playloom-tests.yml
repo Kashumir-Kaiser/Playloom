@@ -6,7 +6,11 @@ permissions:
 jobs:
   suite:
     runs-on: ubuntu-24.04
-    timeout-minutes: 10
+    timeout-minutes: 45
+    env:
+      PLAYLOOM_FORGE_HOME: ${{ github.workspace }}/.playloom/forge
+      PYTHONDONTWRITEBYTECODE: "1"
+      NODE_PATH: ${{ github.workspace }}/node_modules
     steps:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
         with:
@@ -15,8 +19,17 @@ jobs:
         run: |
           sudo apt-get update
           sudo apt-get install -y ffmpeg
+          python3 -m venv .venv
+          echo "$PWD/.venv/bin" >> "$GITHUB_PATH"
+          npm install --no-save --ignore-scripts playwright@1.62.1
+          npx playwright install --with-deps chromium
+      - name: Check the complete pinned Forge tree
+        run: |
+          python3 -B skills/game-visuals/scripts/forge_bridge.py install
+          python3 -m pip install -r "$PLAYLOOM_FORGE_HOME/requirements-dev.txt"
+          python3 -I -B tools/audit_forge.py
       - name: Run every approved test
         env:
-          PLAYLOOM_TEST_SOURCE_SHA256: 36074913d40c7d16e3b13976c833e38b3d62bf2551cd04d899806acfd637a427
-          PLAYLOOM_TEST_IDS_SHA256: 45ce24c88a99fc014bb0813004b2b23c5cc792cd30c02247c1192d079b6f6b3e
+          PLAYLOOM_TEST_SOURCE_SHA256: d9095002a689bc324c2a61782f23c04f426089d5ba3d621d0aad99c9c5765f0f
+          PLAYLOOM_TEST_IDS_SHA256: ef98b43cdd06f771dc4a543e531e86e8767b4cb85dbae826e6bf5303d413df40
         run: python3 -I -B tools/test_playloom.py

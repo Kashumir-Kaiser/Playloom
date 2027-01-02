@@ -1,5 +1,8 @@
 """Test rendered support, load response and actual occlusion at the gameplay camera."""
 import math
+import json
+import sys
+from pathlib import Path
 import subprocess
 from statistics import median
 from contextlib import contextmanager
@@ -89,6 +92,11 @@ def contacts(clip, plate, viewport, start, rows, height):
                     continue
                 need(math.dist(sole,base)<=.85, f'hoof {j} misses the track at frame {f}')
                 if f==start or not rows[f-start-1]['mount']['planted'][j]:
+                    if f>start:
+                        prev = rows[f-start-1]['mount']['hoof'][j]
+                        now = mount['hoof'][j]
+                        need(math.hypot(now[0]-prev[0], now[2]-prev[2]) <= .03*height,
+                             f'hoof {j} snaps into contact at frame {f}')
                     runs[j].append([])
                 run = runs[j][-1]
                 foot = mount['hoof'][j]
@@ -198,25 +206,133 @@ def inspect(art, plan, mounts, clip, viewport, visible, bind):
     return result
 
 
-def maps(art, spec, assets, viewport, bind):
+def same_values(actual, expected):
+    """Compare JSON transforms without accepting booleans as numeric coordinates."""
+    if type(expected) in (int,float):
+        return type(actual) in (int,float) and math.isfinite(actual) and actual==expected
+    if isinstance(expected,list):
+        return isinstance(actual,list) and len(actual)==len(expected) and all(
+            same_values(a,b) for a,b in zip(actual,expected))
+    if isinstance(expected,dict):
+        return isinstance(actual,dict) and actual.keys()==expected.keys() and all(
+            same_values(actual[k],v) for k,v in expected.items())
+    return type(actual) is type(expected) and actual==expected
+
+
+def parallax_runtime(camera, report):
+    """Check the renderer's declared transforms and sampled screen rectangles."""
+    need(isinstance(camera, dict) and isinstance(camera.get('parallax'), dict),
+         'missing runtime parallax transforms')
+    runtime = camera['parallax']
+    ranges = report['camera']
+    pivot = report['pivot']
+    mode = pivot['mode']
+    pivot_value = pivot['point'] if mode == 'point' else mode
+    need(same_values(runtime.get('viewport'),report['viewport']) and
+         same_values(runtime.get('camera'),dict(**ranges,pivot=pivot_value)),
+         'runtime camera envelope differs from Forge')
+    layers = report['layers']
+    transforms = runtime.get('layers')
+    need(isinstance(transforms, list) and len(transforms) == len(layers), 'missing runtime layers')
+    keys = ('id', 'scale', 'offset', 'anchor_px', 'scroll_factor', 'repeat')
+    for actual, layer in zip(transforms, layers):
+        need(isinstance(actual, dict) and all(k in actual and same_values(actual[k],layer[k]) for k in keys),
+             'runtime layer transform differs from Forge')
+    rows = camera.get('samples')
+    need(isinstance(rows, list) and len(rows) >= 3, 'need sampled parallax camera positions')
+    ids = {layer['id'] for layer in layers}
+    positions = []
+    for row in rows:
+        pos, bounds = row.get('parallax_camera'), row.get('parallax_bounds')
+        need(isinstance(pos, list) and len(pos) == 3 and all(type(n) in (int,float) and math.isfinite(n)
+             for n in pos) and isinstance(bounds,dict) and bounds.keys() == ids,
+             'missing sampled parallax camera or bounds')
+        need(all(ranges[k][0]-1e-7 <= n <= ranges[k][1]+1e-7
+                 for k,n in zip(('x','y','zoom'),pos)), 'sample outside Forge camera envelope')
+        positions.append(pos)
+        x,y,zoom = pos
+        p = pivot['point']
+        for layer in layers:
+            base = [layer['offset'][i] - layer['anchor_px'][i]*layer['scale'] for i in range(2)]
+            start = [p[i] + (base[i] - (x,y)[i]*layer['scroll_factor'][i] - p[i])*zoom
+                     for i in range(2)]
+            expected = start + [start[i]+layer['display_size'][i]*zoom for i in range(2)]
+            actual = bounds[layer['id']]
+            need(isinstance(actual,list) and len(actual)==4 and all(
+                 type(v) in (int,float) and math.isfinite(v) and abs(v-e)<=1
+                 for v,e in zip(actual,expected)), 'sampled layer bounds differ from Forge')
+    if any(a != b for a,b in ranges.values()):
+        need(len({tuple(p) for p in positions}) > 1, 'no sampled camera movement')
+
+
+def parallax(art, assets, viewport, bind, *, camera, home):
+    """Replay the pinned validator on the bound plan and enforce required coverage."""
+    from forge_bridge import DEFAULT, expansion, read, verify
+    home = Path(home) if home is not None else DEFAULT
+    verify(home)
+    plan_path, report_path = bind(art['parallax_plan']), bind(art['parallax'])
+    plan, report = read(plan_path), read(report_path)
+    need(report.get('source_plan_sha256') == digest(plan_path) and
+         isinstance(report.get('source_plan'),str) and
+         not Path(report['source_plan']).is_absolute() and
+         (report_path.parent / report['source_plan']).resolve() == plan_path.resolve(),
+         'parallax report does not bind this source plan path and hash')
+    need(report.get('schema') == 'generate2dmap.parallax_validation.v2' and
+         report.get('passed') is True and report.get('issues') == [] and
+         report.get('viewport') == viewport and plan.get('viewport') == viewport,
+         'failed Forge parallax or wrong viewport')
+    layers = report.get('layers')
+    need(isinstance(layers,list) and len(layers)>=2, 'missing Forge layers')
+    planned = plan.get('layers')
+    need(isinstance(planned,list) and len(planned)==len(layers), 'missing source plan layers')
+    inventory = art['inventory']
+    order = []
+    for layer, original in zip(layers,planned):
+        identity = layer['id']
+        need(identity in inventory and original.get('id')==identity, 'missing runtime layer ' + identity)
+        group = inventory[identity]
+        image = original.get('image')
+        need(isinstance(image,str) and not Path(image).is_absolute(), 'require relative Forge image path')
+        source = (plan_path.parent / image).resolve()
+        bound = [bind(path).resolve() for path in group['sources']]
+        need(source in bound and layer['source_sha256'] in assets and digest(source)==layer['source_sha256'],
+             'Forge image differs from runtime layer')
+        # Check plan paths before invoking upstream, including any symlinks.
+        order.append(group['layer'])
+        role = layer['role'].lower().replace('-','_').split('_')[0]
+        if role in ('sky','near','foreground') or any(layer['repeat']):
+            need(layer['require_canvas_coverage'] is True, 'required layer coverage disabled')
+    need(len(set(layer['id'] for layer in layers))==len(layers) and
+         all(type(i) is int for i in order) and all(a<b for a,b in zip(order,order[1:])),
+         'runtime order differs from the Forge plan')
+    tool = home/'skills/generate2dmap/scripts/validate_parallax.py'
+    def run(*flags):
+        proc = subprocess.run([sys.executable,'-B',str(tool),'--strict-seams','--spec',str(plan_path),*flags],
+                              capture_output=True,text=True,timeout=180)
+        try:
+            result = json.loads(proc.stdout)
+        except ValueError as exc:
+            raise ValueError('cannot validate bound Forge plan') from exc
+        need(proc.returncode == 0 and result.get('passed') is True and result.get('issues') == [],
+             'Forge parallax coverage failed')
+        result.pop('report',None)
+        return result
+    # Reproduce the actual report, including camera corners, image hashes and layer geometry.
+    replay = run()
+    need(replay == {k:v for k,v in report.items() if k not in ('source_plan','source_plan_sha256')},
+         'Forge report differs from the bound plan')
+    expansion(tool, plan_path)
+    parallax_runtime(camera,replay)
+    return replay['warnings']
+
+
+def maps(art, spec, assets, viewport, bind, *, camera=None, home=None):
     """Attach upstream validation to the same layer images used by this build."""
     from forge_bridge import read
     warnings = []
-    if spec['view']=='side' or 'parallax' in art:
-        report = read(bind(art['parallax']))
-        layers = report['layers']
-        need(report['schema']=='generate2dmap.parallax_validation.v2' and report['passed'] is True
-             and not report['issues'] and report['viewport']==viewport and len(layers)>=2,
-             'failed Forge parallax or wrong viewport')
-        order = []
-        for layer in layers:
-            group = art['inventory'][layer['id']]
-            need(layer['source_sha256'] in assets and
-                 any(digest(bind(path))==layer['source_sha256'] for path in group['sources']),
-                 'Forge image differs from runtime layer')
-            order.append(group['layer'])
-        need(all(a<b for a,b in zip(order,order[1:])), 'runtime order differs from the Forge plan')
-        warnings.extend(report['warnings'])
+    if spec['view']=='side' or 'parallax' in art or 'parallax_plan' in art:
+        need('parallax' in art and 'parallax_plan' in art, 'bind the Forge parallax plan and report')
+        warnings.extend(parallax(art,assets,viewport,bind,camera=camera,home=home))
     if 'map_bundle' in art or 'bundle_report' in art:
         bundle = digest(bind(art['map_bundle']))
         report = read(bind(art['bundle_report']))
