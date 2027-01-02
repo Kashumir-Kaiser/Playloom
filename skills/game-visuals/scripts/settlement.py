@@ -7,19 +7,20 @@ from acting import colors, decode, pixel, point
 from scene import contains, digest, need, read, specific
 
 KINDS=('none','town','village','city','market','camp','ruin','interior')
-USES=('home','shop','stall','gate','civic','work','landmark','shelter','ruin','resident','detail')
+USES=('home','shop','stall','gate','civic','well','work','landmark','shelter','ruin','resident','detail')
 FEATURES={
     'home':{'door','roof','window'}, 'shop':{'door','sign','counter'},
     'stall':{'canopy','counter','goods'}, 'gate':{'opening','flank'},
     'civic':{'door','public_feature'}, 'work':{'entrance','work_feature'},
+    'well':{'opening','crank','bucket'},
     'landmark':{'silhouette','base'}, 'shelter':{'entrance','cover'},
     'ruin':{'damage','base'}, 'resident':{'head','body'}, 'detail':{'surface','accent'},
 }
-BUILDINGS={'home','shop','gate','civic','work','landmark','shelter','ruin'}
+BUILDINGS={'home','shop','gate','civic','well','work','landmark','shelter','ruin'}
 
 
 def inhabited(kind,uses):
-    need('home' in uses and set(uses) & {'work','shop','stall','civic'}
+    need('home' in uses and set(uses) & {'work','shop','stall','civic','well'}
          and 'landmark' in uses and 'resident' in uses,
          'an inhabited '+kind+' needs homes, daily uses, a landmark and residents')
 
@@ -54,7 +55,7 @@ def lock(plan):
          and all(frozenset((a,b)) in pairs for a,b in zip(route,route[1:])),
          'lock a traversable route through the place')
     districts=plan['districts']
-    functions={'residential':{'home'},'commercial':{'shop','stall'},'civic':{'civic'},
+    functions={'residential':{'home'},'commercial':{'shop','stall'},'civic':{'civic','well'},
                'work':{'work'},'transit':{'gate'},'market':{'stall','shop'},
                'camp':{'shelter'},'ruins':{'ruin'},'interior':{'home','work','shop','civic','shelter'},
                'mixed':set(USES)}
@@ -80,7 +81,7 @@ def lock(plan):
         need(use_list.count('home') >= max(use_list.count('shop'),use_list.count('gate')),
              'whole settlements need ordinary homes in proportion to shops and gates')
         if kind in ('town','city'):
-            need('shop' in uses and uses & {'civic','work'} and len(districts)>=2,
+            need('shop' in uses and uses & {'civic','well','work'} and len(districts)>=2,
                  'give the town distinct residential and commercial or civic functions')
             need(any(d['function']=='residential' for d in districts.values())
                  and any(d['function'] in ('commercial','civic','work','mixed')

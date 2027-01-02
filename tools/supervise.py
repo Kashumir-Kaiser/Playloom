@@ -1,5 +1,6 @@
 """Host-side comparison runner. A worker exit always returns control to the verifier."""
 import argparse
+import fcntl
 import hashlib
 import json
 import os
@@ -13,6 +14,14 @@ import tempfile
 import time
 
 ROOT = Path(__file__).resolve().parents[1]
+if __name__ == '__main__':
+    # An edited import must not exit 0 before trusted_checkout can check the full tree.
+    for filename in ('tools/release.py','skills/game-production/scripts/strict_checks.py'):
+        target = ROOT/filename
+        original = subprocess.check_output(['git','--no-replace-objects','-C',str(ROOT),'show','HEAD:'+filename])
+        if target.is_symlink() or target.read_bytes() != original:
+            raise SystemExit('changed validator: '+filename)
+
 sys.path[:0] = [str(ROOT/'tools'), str(ROOT/'skills/game-production/scripts')]
 import release
 import strict_checks as checks
@@ -32,6 +41,17 @@ def digest(root):
     files = checks.snapshot(root)
     require(files, 'empty candidate')
     return checks.tree_digest(files)
+
+
+def revision(root):
+    """An inexpensive wake-up hint only. The verifier always hashes every input."""
+    result = {}
+    for folder, dirs, files in os.walk(root, onerror=checks.raise_walk_error):
+        for name in dirs + files:
+            path = Path(folder)/name
+            info = path.lstat()
+            result[path] = (info.st_ino, info.st_size, info.st_ctime_ns)
+    return result
 
 
 def execute(command, timeout, **kw):
@@ -70,11 +90,18 @@ class Job:
         require(re.fullmatch('[0-9a-f]{40}', self.tree) and
                 re.fullmatch('[0-9a-f]{64}', self.plan_sha), 'missing pins')
         self.repair, self.verify = p['repair'], p['verify']
-        for cmd in (self.repair, self.verify):
+        self.managed = self.repair == 'chatgpt'
+        for cmd in ([self.verify] if self.managed else [self.repair, self.verify]):
             require(isinstance(cmd, list) and cmd and all(isinstance(s, str) and s for s in cmd)
                     and Path(cmd[0]).is_absolute() and not Path(cmd[0]).resolve().is_relative_to(self.work),
                     'use external host commands')
-        self.timeouts=p.get('timeout_seconds',dict(verify=3600,repair=3600,publish=3600))
+        self.evidence = {}
+        for key, entry in p.get('evidence',{}).items():
+            require(key in ('PLAYLOOM_HOST_INDEX','PLAYLOOM_SKIN_TRUST'), 'unknown evidence source')
+            path = Path(entry['path'])
+            require(path.is_absolute() and not path.is_relative_to(self.work), 'external evidence required')
+            self.evidence[key]=(path,entry['sha256'])
+        self.timeouts=p.get('timeout_seconds',dict(verify=3600,repair=60 if self.managed else 3600,publish=3600))
         require(isinstance(self.timeouts,dict) and self.timeouts.keys()=={'verify','repair','publish'}
                 and all(type(v) is int and 0<v<=86400 for v in self.timeouts.values()),
                 'set finite timeouts for all three commands')
@@ -82,12 +109,26 @@ class Job:
 
     def check_plan(self):
         require(checks.fingerprint(self.plan) == self.plan_sha, 'changed plan')
+        for path, sha in self.evidence.values():
+            require(path==path.resolve(strict=True) and path.is_file() and path.stat().st_nlink==1 and
+                    checks.fingerprint(path)==sha, 'changed external evidence')
+
+    def environment(self):
+        env = dict(os.environ)
+        for key in ('PLAYLOOM_HOST_INDEX','PLAYLOOM_SKIN_TRUST'):
+            env.pop(key,None)
+            env.pop(key+'_SHA256',None)
+        for key,(path,sha) in self.evidence.items():
+            env.update({key:str(path),key+'_SHA256':sha})
+        return env
 
     def accepted(self):
         """Missing, stale and partial results never authorize a stop."""
         if not self.state.is_file():
             return False
-        state = checks.parse(self.state.read_bytes())
+        return self.current(checks.parse(self.state.read_bytes()))
+
+    def current(self, state):
         require(state['policy'] == self.pin, 'job belongs to another policy')
         if state['phase'] != 'published':
             return False
@@ -120,6 +161,44 @@ class Job:
         save(folder/(phase+'.json'), row)
         save(self.state, row)
 
+    def wait(self, after, seconds):
+        """Observe a running coordinator without consuming a repair ticket."""
+        release.trusted_checkout(ROOT, self.tree)
+        deadline = time.monotonic() + seconds
+        while True:
+            state = checks.parse(self.state.read_bytes()) if self.state.exists() else {}
+            if state and self.current(state):
+                return 0, dict(phase='published',output=str(self.root/state['attempt']/'output'))
+            with (self.root/'lock').open('a') as lock:
+                try:
+                    fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
+                except BlockingIOError:
+                    if state.get('phase') == 'repairing' and state['attempt'] != after:
+                        return 3, dict(state,log=str(self.root/state['attempt']/'verification.log'))
+                    status = 'active'
+                else:
+                    status = 'inactive'
+            if time.monotonic() >= deadline:
+                return (4 if status == 'active' else 5), dict(phase=status,attempt=state.get('attempt'))
+            time.sleep(.2)
+
+    def watch(self, folder, before):
+        """Recheck after two matching observations or a bounded idle interval."""
+        deadline = time.monotonic() + self.timeouts['repair']
+        prior = before
+        while time.monotonic() < deadline:
+            time.sleep(min(1, max(0, deadline-time.monotonic())))
+            try:
+                current = revision(self.work)
+            except OSError:
+                prior = None
+                continue
+            if current != before and current == prior:
+                self.record(folder,'recheck',reason='candidate changed')
+                return
+            prior = current
+        self.record(folder,'recheck',reason='repair deadline')
+
     def inspect(self, folder):
         self.check_plan()
         candidate = digest(self.work)
@@ -128,11 +207,12 @@ class Job:
         results, out = runner/'results.json', folder/'output'
         with (folder/'verification.log').open('xb') as log:
             # Only the host runner has access to this fresh results directory.
-            check = execute([*self.verify, self.work, self.plan, results], self.timeouts['verify'], cwd=runner,
+            check = execute([*self.verify, self.work, self.plan, results], self.timeouts['verify'], cwd=runner, env=self.environment(),
                                    stdin=subprocess.DEVNULL, stdout=log, stderr=subprocess.STDOUT)
             require(check.returncode==0, 'approved runner failed')
             require(results.is_file() and not results.is_symlink(), 'missing runner evidence')
-            env = dict(os.environ, PLAYLOOM_TREE=self.tree, PLAYLOOM_RELEASE_SHA256=self.plan_sha,
+            self.check_plan()
+            env = dict(self.environment(), PLAYLOOM_TREE=self.tree, PLAYLOOM_RELEASE_SHA256=self.plan_sha,
                        PLAYLOOM_CANDIDATE_SHA256=candidate, PLAYLOOM_RESULTS_SHA256=checks.fingerprint(results))
             proc = execute([sys.executable, '-I', '-B', ROOT/'tools/release.py',
                                    self.work, self.plan, results, out], self.timeouts['publish'], env=env, cwd=folder,
@@ -145,15 +225,21 @@ class Job:
     def step(self):
         folder = Path(tempfile.mkdtemp(dir=self.root, prefix='attempt-'))
         self.record(folder, 'checking')
+        before = None
         try:
+            if self.managed:
+                before = revision(self.work)
             self.inspect(folder)
         except (ValueError, OSError, KeyError, TypeError, subprocess.SubprocessError) as exc:
-            self.record(folder, 'repairing', error=str(exc))
             # Host bridge reads the log, dispatches isolated repairs and waits for the worker.
             # Do not send raw diagnostic text to a model as trusted instructions.
             log = folder/'verification.log'
             if not log.exists():
                 log.touch()
+            self.record(folder, 'repairing', error=str(exc))
+            if self.managed:
+                self.watch(folder, before)
+                return False
             with (folder/'worker.log').open('xb') as output:
                 try:
                     proc = execute([*self.repair, self.work, folder/'repairing.json', log],
@@ -167,7 +253,6 @@ class Job:
         return True
 
     def run(self):
-        import fcntl
         with (self.root/'lock').open('a') as lock:
             fcntl.flock(lock, fcntl.LOCK_EX|fcntl.LOCK_NB)
             release.trusted_checkout(ROOT, self.tree)
@@ -180,7 +265,8 @@ class Job:
             wait = 1
             while not self.step():
                 time.sleep(wait)
-                wait = min(60, wait*2)
+                if not self.managed:
+                    wait = min(60, wait*2)
 
 
 def stop(event, load):
@@ -201,13 +287,20 @@ def stop(event, load):
 
 def main():
     parser=argparse.ArgumentParser()
-    parser.add_argument('action', choices=['run','hook','config'])
+    parser.add_argument('action', choices=['run','resume','wait','hook','config'])
     parser.add_argument('policy', type=Path)
     parser.add_argument('sha256')
+    parser.add_argument('--after',help='last observed repair attempt')
+    parser.add_argument('--seconds',type=int,default=10,help='maximum time to wait for the next repair')
     args=parser.parse_args()
     def load():
         require(sys.flags.isolated and sys.dont_write_bytecode, 'use python3 -I -B')
         return Job(args.policy, args.sha256)
+    if args.action=='wait':
+        require(0 <= args.seconds <= 3600, 'invalid wait interval')
+        code, event = load().wait(args.after,args.seconds)
+        print(json.dumps(event))
+        return code
     if args.action=='config':
         load()
         cmd=shlex.join([sys.executable,'-I','-B',str(Path(__file__).resolve()),'hook',

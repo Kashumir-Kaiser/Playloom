@@ -136,11 +136,16 @@ def plan_for(book, spec):
             'playable level requires validated map')
     for job in jobs.values():
         kind = job['kind']
-        require(kind in {'map','plate','sheet','video','painted',*forge_code.RECIPES}
+        require(kind in {'map','plate','sheet','video','painted','skin',*forge_code.RECIPES}
                 and isinstance(job['groups'],list) and job['groups']
                 and len(set(job['groups']))==len(job['groups']), 'unsupported job or invalid groups')
-        if kind in ('plate','sheet','video','painted','ambient'):
+        if kind in ('plate','sheet','video','painted','skin','ambient'):
             require(job['route'] in ('api','cli','existing','host_image'), 'missing media route')
+        if kind=='skin':
+            actions=job['actions']
+            require(job['route']=='host_image' and job['actor'] in job['groups']
+                    and isinstance(actions,list) and actions and len(set(actions))==len(actions)
+                    and all(isinstance(a,str) and a.strip() for a in actions), 'invalid skin plan')
         if kind in ('painted','video','rig','fx'):
             require(job.get('action'), 'register action identity')
     return plan
@@ -180,7 +185,7 @@ def check(root, manifest, art, book, data, bind, references):
             require(not used.intersection(paths), 'duplicate import in ' + key)
             used.update(paths)
             if cast:
-                require(kind in ('video','painted','pixels','rig','sheet'), 'wrong route for actor')
+                require(kind in ('video','painted','pixels','rig','sheet','skin'), 'wrong route for actor')
                 actors.update(cast)
                 if kind in ('video','painted','sheet'):
                     master = digest(bind(job['master']))
@@ -193,6 +198,13 @@ def check(root, manifest, art, book, data, bind, references):
                     require(job.get('action') and job['action']==fixed['action'], 'missing or changed clip')
                 forge_media.code_allowed(fixed, doctor, home, root, bind)
                 checker = forge_code.check
+            elif kind=='skin':
+                import forge_skin
+                require(fixed['actor']==job['actor'] and (cast=={job['actor']} or
+                        not cast and inventory[job['actor']]['role']=='surface'), 'skin actor mismatch')
+                if cast:
+                    rig=book['spatial']['takes'][art['intent']['take']]['actors'][job['actor']]
+                    require(fixed['actions']==[a['id'] for a in rig['actions']], 'uncovered skin actions')
             elif kind in ('sheet','plate'):
                 meta = read(bind(job['receipt']))
                 if kind=='sheet' and cast:
@@ -211,6 +223,17 @@ def check(root, manifest, art, book, data, bind, references):
         inputs = {'sheet': ['master','sheet'], 'plate':['map'], 'video':['video'],
                   'ambient':['plate']}.get(kind, [])
         sources = [job[field] for field in inputs]
+        if 'region' in fixed:
+            import forge_cell
+            require(kind=='sheet' and not cast and fixed['route']=='host_image' and
+                    all(inventory[k]['role'] in ('prop','scenery') for k in groups),
+                    'only static props can use atlas regions')
+            forge_cell.check(bind(job['master']),bind(job['sheet']),fixed['region'],meta['options'])
+            sources=[job['master']]
+        if kind=='skin':
+            sources=job['originals']
+            require(isinstance(sources,list) and sources and len(set(sources))==len(sources)
+                    and set(sources)==job['media'].keys(), 'unregistered skin sources')
         if kind=='painted':
             sources = forge_painted.source_paths(job, bind)
         for src in sources:
@@ -218,7 +241,11 @@ def check(root, manifest, art, book, data, bind, references):
             require(record['route']==fixed['route'], 'source route changed')
             forge_media.source(src, record, doctor, bind, 'video' if kind=='video' else 'image')
         imports = {digest(bind(p)) for p in paths}
-        for warning in checker(job, bind, home, imports, references):
+        if kind=='skin':
+            notes = forge_skin.check(job, bind, home, imports, references, art, data, fixed)
+        else:
+            notes = checker(job, bind, home, imports, references)
+        for warning in notes:
             warnings.append({'job':key, 'warning':warning})
         covered.update(paths)
     for job in map_jobs:

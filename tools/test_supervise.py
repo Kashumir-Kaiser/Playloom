@@ -42,6 +42,21 @@ class Continuation(unittest.TestCase):
         self.pin=checks.fingerprint(self.policy)
         return host.Job(self.policy,self.pin)
 
+    def test_external_image_index_is_pinned_on_every_attempt(self):
+        proof=self.control/'index.json'
+        proof.write_text('{"entries":[]}')
+        key='PLAYLOOM_HOST_INDEX'
+        self.config['evidence']={key:dict(path=str(proof),sha256=checks.fingerprint(proof))}
+        job=self.load()
+        self.assertEqual(job.environment()[key],str(proof))
+        self.assertEqual(job.environment()[key+'_SHA256'],checks.fingerprint(proof))
+        proof.write_text('{"entries":["replacement"]}')
+        with self.assertRaisesRegex(ValueError,'changed external'):
+            job.check_plan()
+        self.config['evidence'][key]['path']=str(self.work/'game.py')
+        with self.assertRaisesRegex(ValueError,'external evidence required'):
+            self.load()
+
     def test_fresh_chat_and_worker_final_do_not_clear_failure(self):
         for i in range(3):
             self.assertFalse(host.Job(self.policy,self.pin).step())
@@ -83,6 +98,10 @@ class Continuation(unittest.TestCase):
 
     def test_stop_rechecks_entire_set_and_logs(self):
         # Unit-test the receipt reader separately from the publisher and film inspection.
+        cli=self.checkout()
+        self.config['repair']='chatgpt'
+        self.job=self.load()
+        wait=[*cli,'wait',self.policy,self.pin,'--seconds','0']
         folder = self.private/'example'
         runner = folder/'runner'
         runner.mkdir(parents=True)
@@ -104,6 +123,7 @@ class Continuation(unittest.TestCase):
                              lambda: self.assertEqual(host.digest(self.work),candidate))
         self.job.record(folder,'published',delivery=host.digest(out),candidate=candidate)
         self.assertTrue(self.job.accepted())
+        self.assertEqual(checks.parse(subprocess.check_output(wait)),dict(phase='published',output=str(out)))
         for path in [self.work/'game.py',out/'mesh.mp4',runner/'motion.log',self.plan]:
             original=path.read_bytes()
             path.write_bytes(original+b' ')
@@ -113,12 +133,12 @@ class Continuation(unittest.TestCase):
                 except ValueError:
                     ok=False
                 self.assertFalse(ok)
+                self.assertNotEqual(subprocess.run(wait,capture_output=True,timeout=6).returncode,0)
             path.write_bytes(original)
         self.assertTrue(self.job.accepted())
 
-    def test_live_controller_rechecks_after_failed_worker_and_publisher(self):
+    def checkout(self):
         import shutil
-        import time
         tree=self.root/'checkout'
         for name in ['tools','skills']:
             shutil.copytree(host.ROOT/name,tree/name,ignore=shutil.ignore_patterns('__pycache__'))
@@ -128,6 +148,11 @@ class Continuation(unittest.TestCase):
         git('add','.')
         git('-c','user.name=CI','-c','user.email=ci@example.org','commit','-qm','test checkout')
         self.config['tree']=git('rev-parse','HEAD^{tree}').decode().strip()
+        return [sys.executable,'-I','-B',tree/'tools/supervise.py']
+
+    def test_live_controller_rechecks_after_failed_worker_and_publisher(self):
+        import time
+        cli=self.checkout()
         # A real failed assertion on the first call. The repair fixes it but still
         # lacks approved results, so the real publisher must force another repair.
         self.config['verify']=[sys.executable,'-I','-c',
@@ -139,7 +164,7 @@ class Continuation(unittest.TestCase):
             'Path(sys.argv[1],"game.py").write_text("def score(): return 1");'
             'print("Done. No more work.")']
         job=self.load()
-        command=[sys.executable,'-I','-B',tree/'tools/supervise.py','run',self.policy,self.pin]
+        command=[*cli,'run',self.policy,self.pin]
         proc=subprocess.Popen(command,stdout=subprocess.PIPE,stderr=subprocess.PIPE)
         try:
             limit=time.monotonic()+20
@@ -166,6 +191,76 @@ class Continuation(unittest.TestCase):
             proc.communicate(timeout=10)
         self.assertNotEqual(proc.returncode,0)
         self.assertFalse(host.Job(self.policy,self.pin).accepted())
+
+    def test_chatgpt_without_hooks_retries_idle_resumes_and_detects_edits(self):
+        cli=self.checkout()
+        self.config.update(repair='chatgpt',timeout_seconds=dict(verify=6,repair=4,publish=6),
+            verify=[sys.executable,'-I','-c',
+                    'from pathlib import Path; import sys;'
+                    'assert Path(sys.argv[1],"game.py").read_text()=="def score(): return 1";'
+                    'print("Score fixed")'])
+        job=self.load()
+
+        def start(action):
+            return subprocess.Popen([*cli,action,self.policy,self.pin],stdout=subprocess.PIPE,
+                                    stderr=subprocess.PIPE)
+
+        def event(code,after=None,seconds=10):
+            args=['--after',after] if after else []
+            proc=subprocess.run([*cli,'wait',self.policy,self.pin,'--seconds',str(seconds),*args],
+                                capture_output=True,timeout=seconds+6)
+            self.assertEqual(proc.returncode,code,(proc.stdout,proc.stderr))
+            return checks.parse(proc.stdout)
+
+        def interrupt(proc):
+            proc.terminate()
+            proc.communicate(timeout=6)
+            self.assertNotEqual(proc.returncode,0)
+
+        self.assertEqual(event(5,seconds=0)['phase'],'inactive')
+        proc=start('run')
+        try:
+            first=event(3)
+            self.assertIn('AssertionError',Path(first['log']).read_text())
+            self.assertEqual(event(3),first)
+            self.assertEqual(event(4,first['attempt'],0)['phase'],'active')
+            # No work returned, no signal file, no edit. The deadline re-runs verification.
+            idle=event(3,first['attempt'])
+            self.assertIn('AssertionError',Path(idle['log']).read_text())
+            self.assertEqual(checks.parse((self.private/first['attempt']/'recheck.json').read_bytes())
+                             ['reason'],'repair deadline')
+        finally:
+            interrupt(proc)
+        self.assertFalse(job.accepted())
+        self.assertEqual(event(5,seconds=0)['phase'],'inactive')
+        proc=start('resume')
+        try:
+            fresh=event(3,idle['attempt'])
+            self.assertIn('AssertionError',Path(fresh['log']).read_text())
+            (self.work/'game.py').write_text("def score(): return 1")
+            repaired=event(3,fresh['attempt'])
+            self.assertEqual(checks.parse((self.private/fresh['attempt']/'recheck.json').read_bytes())
+                             ['reason'],'candidate changed')
+            self.assertIn('Score fixed',Path(repaired['log']).read_text())
+            self.assertIn('missing runner evidence',repaired['error'])
+            self.assertFalse(list(self.private.glob('attempt-*/output')))
+            self.assertFalse(job.accepted())
+        finally:
+            interrupt(proc)
+
+    def test_managed_mode_still_requires_a_trusted_verifier_and_checkout(self):
+        self.config.update(repair='chatgpt',verify='chatgpt')
+        with self.assertRaisesRegex(ValueError,'external host commands'):
+            self.load()
+        cli=self.checkout()
+        self.config['verify']=[sys.executable,'-I','-c','raise SystemExit(1)']
+        self.load()
+        Path(cli[-1]).with_name('release.py').write_text('raise SystemExit(0)')
+        for action in ('wait','resume'):
+            result=subprocess.run([*cli,action,self.policy,self.pin],capture_output=True,timeout=6)
+            self.assertNotEqual(result.returncode,0)
+            self.assertIn(b'changed validator',result.stderr)
+        self.assertFalse(self.job.state.exists())
 
     def test_hung_verifier_and_worker_stay_open_for_repair(self):
         import time

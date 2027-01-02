@@ -227,7 +227,7 @@ def paired(event,pair):
     need(False,'contact misses the receiving actor '+event)
 
 
-def inspect(plan,art,data,files,bind,count,viewport):
+def inspect(plan,art,data,files,bind,count,viewport,lifetimes=None):
     actors={k for k,g in art['inventory'].items() if g['role']=='actor'}
     take=plan['takes'][art['intent']['take']]
     need(actors==set(take['actors'])==set(art['traces']),'cover every registered actor')
@@ -237,17 +237,26 @@ def inspect(plan,art,data,files,bind,count,viewport):
         trace=read(bind(art['traces'][actor]))
         need(trace['actor']==actor and all(trace[k+'_sha256']==files[art[k]]
              for k in ('build','clip','replay')),'wrong actor, build, footage or replay')
-        camera=actor_camera(data,actor,take['hero'])
-        specs,beats=rig['actions'],trace['beats']
-        spans=timeline(specs,beats,count)
         fox=rig.get('rig_profile')=='fox_quadruped'
+        first,last=(lifetimes or {}).get(actor,[0,count-1])
+        local=data
+        if (first,last)!=(0,count-1):
+            need(fox and actor!=take['hero'] and trace['first_source_frame']==first and
+                 rig['active_frames']==[first,last] and 0<=first<=last<count,
+                 'unverified actor timeline')
+            local=dict(samples=[dict(r,frame=r['frame']-first) for r in data['samples']
+                                if first<=r['frame']<=last])
+            need(len(local['samples'])>=3,'sample spawned actor across its whole performance')
+        camera=actor_camera(local,actor,take['hero'])
+        specs,beats=rig['actions'],trace['beats']
+        spans=timeline(specs,beats,last-first+1)
         if rig['motion']=='biped':
             supports=[((carrier(s) or s)['kind'],a,z) for s,(_,a,z) in zip(specs,spans)]
             anatomy.check(trace,count,camera,supports,fps)
             anatomy.joint_planes(trace['frames'])
             anatomy.visible_contacts(trace,viewport,bind,supports)
         elif fox:
-            fox_motion.validate(trace,count,camera,fps,spans)
+            fox_motion.validate(trace,last-first+1,camera,fps,spans)
             fox_motion.contacts(trace,viewport,bind,spans)
         else:
             b=beats[0]
@@ -255,7 +264,7 @@ def inspect(plan,art,data,files,bind,count,viewport):
                  'rig and action phases differ')
         previous=None
         for index,(spec,b,(kind,a,z)) in enumerate(zip(specs,beats,spans)):
-            need(any(r['frame']==b['peak'] and actor in r['draws'] for r in data['samples']),
+            need(any(r['frame']==b['peak'] and actor in r['draws'] for r in local['samples']),
                  'sample each actor at its action peak')
             if fox:
                 rows=trace['frames'][a:z+1]
@@ -297,11 +306,11 @@ def inspect(plan,art,data,files,bind,count,viewport):
                 contact=b['contact']
                 world=next((r['hero'] for r in camera['samples'] if r['frame']==contact),None)
                 need(world is not None,'sample every combat contact in the camera log')
-                positions[(actor,contact)]=(world,trace['frames'][contact]['root'])
+                positions[(actor,contact+first)]=(world,trace['frames'][contact]['root'])
                 point=trace['frames'][contact] if kind=='hit' else b['point']
                 event=spec['event']
                 events.setdefault(event,[]).append((
-                    kind,actor,contact,spec['outcome'],trace['units_per_world'],point,h))
+                    kind,actor,contact+first,spec['outcome'],trace['units_per_world'],point,h))
                 if fox:
                     combat_directions.setdefault(event,{})['fox']=True
                 if kind=='hit':
@@ -309,7 +318,7 @@ def inspect(plan,art,data,files,bind,count,viewport):
                 else:
                     combat_directions.setdefault(event,{})['attack']=(fox,spec,b,rows)
             actions[spec['id']]=dict(actor=actor,kind=kind,frames=sorted(
-                {b[k] for k in ('start','load','contact','peak','cue','carrier_peak','end') if k in b}))
+                {first+b[k] for k in ('start','load','contact','peak','cue','carrier_peak','end') if k in b}))
             if carrier(spec):
                 action=actions[spec['id']]
                 action['support']=carrier(spec)['kind']

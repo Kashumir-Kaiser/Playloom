@@ -11,6 +11,78 @@ import acting
 
 
 class ActingTests(unittest.TestCase):
+    def test_late_arrival_requires_verified_lifetime_and_absolute_landmarks(self):
+        import json
+        import subprocess
+        from scene import digest
+        actors={}
+        traces={}
+        pixels=[]
+        track=[]
+        samples=[]
+        for name,start,end in [('hero',0,14),('visitor',3,11)]:
+            actors[name]=dict(rig='other',links=[['back','front'],['front','tip']],
+                              front='front',back='back',actions=[dict(id=name,kind='gesture',
+                              start=start,peak=7,end=end,reference='A full arc reaching up and returning')])
+            traces[name]=dict(palette=['#f0501e'],frames=[])
+        actors['visitor']['active_frames']=[3,11]
+        for i in range(15):
+            img=Image.new('RGB',(144,80))
+            draw=ImageDraw.Draw(img)
+            poses,roots,boxes={},{},{}
+            for actor,cx in [('hero',36),('visitor',108)]:
+                action=actors[actor]['actions'][0]
+                if not action['start']<=i<=action['end']:
+                    continue
+                t=(1-math.cos(math.pi*(i-action['start'])/(7-action['start'])))/2
+                a=math.pi*(.92+.16*t)
+                tip=[round(cx+21*math.cos(a)),round(29+21*math.sin(a))]
+                draw.line([(cx,40),(cx,29),tuple(tip)],fill=(240,80,30),width=5)
+                joints={'back':[cx,0,0],'front':[cx,1,0],'tip':[cx+math.cos(a),1+math.sin(a),0]}
+                roots[actor]=[cx,0,0]
+                poses[actor]=dict(root=roots[actor],joints=joints)
+                boxes[actor]=[(cx-32)/144,.05,64/144,.90]
+                traces[actor]['frames'].append(dict(frame=i,root=[cx,40],world_root=roots[actor],
+                    joints={'back':[cx,40],'front':[cx,29],'tip':tip},world_joints=joints))
+            pixels.append(img.tobytes())
+            samples.append(dict(frame=i,hero=roots['hero'],roots=roots,draws=boxes))
+            track.append(dict(frame=i,world_pose=poses,pose_ids={k:dict(atlas=k,index=i) for k in poses}))
+        data=dict(actor='sprite',samples=samples,camera_track=track)
+        art=dict(build='build',clip='clip.mkv',replay='replay',acting='acting.json',
+                 intent={'take':'take'},inventory={k:{'role':'actor'} for k in actors})
+        book=dict(acting=dict(actors=actors,props={}),spatial={'takes':{'take':{'hero':'hero'}}})
+        with tempfile.TemporaryDirectory() as d:
+            root=Path(d)
+            subprocess.run(['ffmpeg','-loglevel','error','-y','-f','rawvideo','-pixel_format','rgb24',
+                            '-video_size','144x80','-framerate','12','-i','-','-c:v','ffv1',str(root/'clip.mkv')],
+                           input=b''.join(pixels),check=True)
+            (root/'build').write_text('build')
+            (root/'replay').write_text('replay')
+            ev={k+'_sha256':digest(root/art[k]) for k in ('build','clip','replay')}
+            ev.update(actors=traces,props={},cues={})
+            def check(ranges=None):
+                (root/'acting.json').write_text(json.dumps(ev))
+                return acting.check(art,data,book,15,lambda p:root/p,lifetimes=ranges)
+            ranges={'visitor':[3,11]}
+            self.assertEqual(check(ranges)['visitor']['frames'],[3,7,11])
+            for bad in (None,{'visitor':[4,11]},{'visitor':[True,11]},{'hero':[3,11]}):
+                with self.assertRaisesRegex(ValueError,'lifetime'):
+                    check(bad)
+            track[2]['pose_ids']['visitor']=dict(atlas='visitor',index=2)
+            with self.assertRaisesRegex(ValueError,'camera track'):
+                check(ranges)
+            del track[2]['pose_ids']['visitor']
+            samples[12]['draws']['visitor']=boxes['hero']
+            with self.assertRaisesRegex(ValueError,'outside lifetime'):
+                check(ranges)
+            del samples[12]['draws']['visitor']
+            traces['visitor']['frames'][0]['frame']=0
+            with self.assertRaisesRegex(ValueError,'invalid actor landmarks'):
+                check(ranges)
+            traces['visitor']['frames'].pop()
+            with self.assertRaisesRegex(ValueError,'whole actor take'):
+                check(ranges)
+
     def test_held_pose_cannot_cut_straight_to_travel(self):
         def action(i,kind,**extra):
             return dict(id=str(i),kind=kind,start=i*8,peak=i*8+4,end=i*8+7,

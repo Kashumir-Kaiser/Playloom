@@ -23,6 +23,15 @@ def check(data):
 
 
 class Assembly(unittest.TestCase):
+    def test_late_attachment_reports_absolute_extreme_and_rejects_missing_draw(self):
+        data=capture()
+        def inspect():
+            return assembly.check(data,20,[200,180],dict(panel='chest'),{'panel':[7,10]})
+        self.assertEqual(inspect()['panel']['extreme'],8)
+        data['parts']['panel']['frames'].pop()
+        with self.assertRaisesRegex(ValueError,'incomplete draw'):
+            inspect()
+
     def test_extreme_is_between_beats(self):
         result=check(capture())['panel']
         self.assertEqual(result['extreme'],1)

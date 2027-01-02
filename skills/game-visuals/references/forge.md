@@ -16,7 +16,7 @@ Declare only tools actually available, or `none`. Read the matching cached `skil
 
 ## Before building
 
-Add `forge` to the shared style book, keyed by format. Set `world` to `stage` for a fixed scene, `level` for a playable 2D map, `mesh` for 2.5D or textured 3D, or `interface` for a screen. Plan each independent job and name its exact inventory groups. Use one action per character job. Keep one master per character and the same scale across actions.
+Add `forge` to the shared style book, keyed by format. Set `world` to `stage` for a fixed scene, `level` for a playable 2D map, `mesh` for 2.5D or textured 3D, or `interface` for a screen. Plan each independent job and name its exact inventory groups. Use one action per imported animation job. For live skinned actors register every action on the same rig. Keep one master per character and the same scale across actions.
 
 ```json
 {
@@ -39,11 +39,12 @@ In the art file, `forge` points to a JSON manifest with the pinned `commit`, a p
 | [painted](forge-painted.md) | Approved master, painting requests, source drawings, move, ticks and runtime frames. Include every original painting in media. |
 | [video](forge-video.md) | Approved master, one source clip per action, processing and review evidence, chosen package and media. The package name matches the registered action. |
 | sheet | `master`, `sheet`, their media records and a bridge `receipt`. Import every frame in order. For animated characters only use existing user-supplied frames, with `supplied: true` and `cycle` of walk, run or none in the plan. |
+| [skin](forge-host.md) | Host masters, extracted textures, ordered actions and an independently pinned live replay. |
 | plate | `map` image, its media record and a bridge `receipt`. Import the conformed PNG. |
 | [map](forge-map.md) | Playable bundle, navigation, actual browser routes and runtime files. Keep the actor's animation job separate. |
 | [code art](forge-code.md) | Explicit user direction or confirmed absence of a media route, source specs, disclosure, strict rebuild and exact playback. |
 
-Use an `existing` media record with a SHA-256 and specific `user:`, `project:` or `license:` origin for supplied originals. For generated inputs preserve the exact UTF-8 prompt, SHA-256 of its trimmed text, and the genuine Forge job. Host adoption uses `cli_media.py adopt --codex-thread … --output-dir …`. API and local CLI jobs require their matching ledger. Report the actual route, model, estimated cost or unknown price, and unresolved limits.
+Use an `existing` media record with a SHA-256 and specific `user:`, `project:` or `license:` origin for supplied originals. For generated inputs preserve the exact UTF-8 prompt, SHA-256 of its trimmed text, and the genuine Forge job. For [ChatGPT workspace images and nonuniform prop sheets](forge-host.md) capture the tool results outside the candidate. Desktop thread adoption uses `cli_media.py adopt --codex-thread … --output-dir …`. API and local CLI jobs require their matching ledger. Report the actual route, model, estimated cost or unknown price, and unresolved limits.
 
 ```json
 {

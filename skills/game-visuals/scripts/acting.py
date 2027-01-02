@@ -35,6 +35,12 @@ def unit(v):
     return [x/n for x in v]
 
 
+def interval(pair):
+    need(isinstance(pair,list) and len(pair)==2 and all(type(i) is int for i in pair)
+         and 0<=pair[0]<=pair[1], 'invalid actor lifetime')
+    return pair
+
+
 def lock(plan):
     actors=plan['actors']
     need(isinstance(actors,dict) and actors,'register every acting rig')
@@ -59,7 +65,8 @@ def lock(plan):
                  and not set(feet)&{rig['front'],rig['back']}, 'name four distinct feet')
         actions=rig['actions']
         need(isinstance(actions,list) and actions,'lock ordered actions')
-        cursor=0
+        first,last=interval(rig['active_frames']) if 'active_frames' in rig else (0,None)
+        cursor=first
         awaiting_cue=False
         for a in actions:
             key,kind=a['id'],a['kind']
@@ -80,12 +87,13 @@ def lock(plan):
                     need(not awaiting_cue,'orient to a visible cue before leaving a sustained hold')
             if kind=='turn':
                 need(isinstance(a.get('cue'),str) and type(a.get('cue_frame')) is int
-                     and 0<=a['cue_frame']<=s, 'show the world cue before the turn')
+                     and first<=a['cue_frame']<=s, 'show the world cue before the turn')
             if kind in ('hold','idle'):
                 need(isinstance(a.get('channel'),str) and a['channel'] in names,
                      'name the breathing or other visible hold landmark')
             if 'prop' in a:
                 need(a['prop'] in plan['props'],'action names an unregistered prop')
+        need(last is None or cursor==last+1,'actions must cover the registered lifetime')
         for prop,entry in plan['props'].items():
             owners=entry['owners']
             need(isinstance(owners,list) and owners,'register prop ownership intervals')
@@ -159,7 +167,34 @@ def living_hold(poses):
         need(len(set(poses[i:i+9]))>1,'frozen hold at offset '+str(i))
 
 
-def check(art,data,book,count,bind):
+def active_ranges(actors,hero,data,count,lifetimes):
+    """Bind absolute frame intervals to the externally verified replay."""
+    if lifetimes is None:
+        lifetimes={}
+    need(isinstance(lifetimes,dict) and lifetimes.keys()<=actors.keys(),'unknown actor lifetime')
+    full=[0,count-1]
+    ranges={}
+    for actor,rig in actors.items():
+        span=interval(lifetimes.get(actor,full))
+        need(span==rig.get('active_frames',full) and span[1]<count and
+             (actor!=hero or span==full),'actor lifetime differs from replay or clips the hero')
+        if span!=full:
+            track=data.get('camera_track')
+            need(isinstance(track,list) and len(track)==count,'need complete actor camera track')
+            for i,row in enumerate(track):
+                active=span[0]<=i<=span[1]
+                need(row['frame']==i and (actor in row['world_pose'])==active and
+                     (data.get('actor')!='sprite' or (actor in row['pose_ids'])==active),
+                     'actor lifetime differs from camera track')
+            for sample in data['samples']:
+                if not span[0]<=sample['frame']<=span[1]:
+                    need(actor not in sample['draws'] and actor not in sample.get('roots',{}),
+                         'actor observed outside lifetime')
+        ranges[actor]=span
+    return ranges
+
+
+def check(art,data,book,count,bind,lifetimes=None):
     from scene import media, digest
     plan=book['acting']
     lock(plan)
@@ -172,6 +207,9 @@ def check(art,data,book,count,bind):
     actors=plan['actors']
     registered={k for k,v in art['inventory'].items() if v['role']=='actor'}
     need(registered==set(actors)==set(evidence['actors']),'cover every visible actor')
+    hero=book['spatial']['takes'][art['intent']['take']]['hero']
+    ranges=active_ranges(actors,hero,data,count,lifetimes)
+    timelines={}
     samples={s['frame']:s for s in data['samples']}
     # Check poses at every frame. Decode the key phases and short hold windows for pixel evidence.
     selected=set()
@@ -188,19 +226,21 @@ def check(art,data,book,count,bind):
     for actor,rig in actors.items():
         trace=evidence['actors'][actor]
         palette=colors(trace['palette'])
-        rows=trace['frames']
+        frames=trace['frames']
+        first,last=ranges[actor]
         names={n for l in rig['links'] for n in l}
-        need(len(rows)==count and rig['actions'][-1]['end']==count-1,'cover the whole actor take')
+        need(len(frames)==last-first+1 and rig['actions'][-1]['end']==last,'cover the whole actor take')
+        rows=timelines[actor]=dict(enumerate(frames,first))
         scales=[]
         lengths={}
-        for i,r in enumerate(rows):
-            need(r['frame']==i and point(r['root']) and vec(r['world_root'])
+        for i,r in rows.items():
+            need(type(r['frame']) is int and r['frame']==i and point(r['root']) and vec(r['world_root'])
                  and set(r['joints'])==set(r['world_joints'])==names
                  and all(point(p) for p in r['joints'].values())
                  and all(vec(p) for p in r['world_joints'].values()), 'invalid actor landmarks')
             if 'camera_track' in data:
                 pose=data['camera_track'][i]['world_pose']
-                need(registered<=pose.keys() and pose[actor]['root']==r['world_root']
+                need(actor in pose and pose[actor]['root']==r['world_root']
                      and pose[actor]['joints']==r['world_joints'],
                      'camera and acting traces must use the same world pose')
             pts=list(r['joints'].values())
@@ -209,7 +249,7 @@ def check(art,data,book,count,bind):
             scales.append(scale)
             if i in samples:
                 sample=samples[i]
-                root=sample['hero'] if actor==book['spatial']['takes'][art['intent']['take']]['hero'] else sample['roots'][actor]
+                root=sample['hero'] if actor==hero else sample['roots'][actor]
                 need(math.dist(root,r['world_root'])<=.02*max(1,math.hypot(*root)),
                      'actor world root differs from camera')
             if i in images:
@@ -222,17 +262,17 @@ def check(art,data,book,count,bind):
             for a,b in rig['links']:
                 need(math.dist(r['joints'][a],r['joints'][b])>=1,'collapsed visible limb')
                 length=math.dist(r['world_joints'][a],r['world_joints'][b])
-                if i==0:
+                if i==first:
                     need(length>1e-6,'collapsed world limb')
                     lengths[(a,b)]=length
                 need(abs(length-lengths[(a,b)])<=.12*lengths[(a,b)],'changing world limb length')
         scale=statistics.median(scales)
-        facing=[unit(sub(r['world_joints'][rig['front']],r['world_joints'][rig['back']])) for r in rows]
-        local=[{n:sub(p,r['root']) for n,p in r['joints'].items()} for r in rows]
+        facing={i:unit(sub(r['world_joints'][rig['front']],r['world_joints'][rig['back']])) for i,r in rows.items()}
+        local={i:{n:sub(p,r['root']) for n,p in r['joints'].items()} for i,r in rows.items()}
         phase_frames={a[k] for a in rig['actions'] for k in ('start','peak','end')}
         poses={i:silhouette(images[i],rows[i]['root'],scale,palette,samples[i]['draws'][actor])
                for i in phase_frames}
-        for i in range(1,count):
+        for i in range(first+1,last+1):
             need(max(math.dist(local[i][n],local[i-1][n]) for n in names)<=.25*scale,
                  f'{actor} pose jumps at frame {i}')
             need(dot(facing[i],facing[i-1])>=.5, f'{actor} facing jumps at frame {i}')
@@ -255,7 +295,7 @@ def check(art,data,book,count,bind):
                 need(aim(e)>=.8 and aim(e)-aim(s)>=.25 and aim(p)>aim(s),
                      'turn does not settle towards its world cue')
             if kind in ('hold','idle'):
-                living_hold([r['pose'] for r in rows[s:e+1]])
+                living_hold([rows[i]['pose'] for i in range(s,e+1)])
                 if data.get('actor')=='sprite':
                     keys=[data['camera_track'][i]['pose_ids'][actor] for i in range(s,e+1)]
                     living_hold([str((k['atlas'],k['index'])) for k in keys])
@@ -276,7 +316,7 @@ def check(art,data,book,count,bind):
                      pose_difference(poses[p],poses[e])>=.012,
                      f'{actor} {kind} has no visible root-relative pose change')
             if kind=='travel' and rig['rig']=='quadruped':
-                quad_contacts(rows[s:e+1],rig['feet'])
+                quad_contacts([rows[i] for i in range(s,e+1)],rig['feet'])
             result[a['id']]=dict(actor=actor,kind=kind,frames=[s,p,e])
     props=plan['props']
     need(set(props)==set(evidence['props']),'cover every attached prop')
@@ -304,7 +344,8 @@ def check(art,data,book,count,bind):
             need(len(owners)<=2 and (len(owners)==1 or owners[0]['actor']!=owners[1]['actor']),
                  'ambiguous prop ownership')
             for o in owners:
-                rows=evidence['actors'][o['actor']]['frames']
+                rows=timelines[o['actor']]
+                need(i in rows,'prop owner absent from frame')
                 scale=max(math.dist(a,b) for a in rows[i]['joints'].values() for b in rows[i]['joints'].values())
                 need(point(points[i]) and math.dist(points[i],rows[i]['joints'][o['joint']])<=.10*scale,
                      'prop detached from its owner')

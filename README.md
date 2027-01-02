@@ -13,7 +13,7 @@ Four Codex skills for game design, art, development and playtesting.
 
 Keep every comparison private until **all** options pass. The [independent publisher](skills/game-visuals/references/publication.md) checks the approved test set and reruns native validation from a clean checkout. Only its complete output is eligible for delivery. The original Cloudwillow R7 failures run in CI.
 
-Use the [host supervisor](skills/game-visuals/references/continuation.md) for automatic retries. After a worker exits it reruns verification, sends failures for repair and waits for the complete release. Installing the four skills alone cannot keep a chat running.
+Use the [host supervisor](skills/game-visuals/references/continuation.md) for automatic retries. After a worker exits it reruns verification, sends failures for repair and waits for the complete release. In ChatGPT, use the managed command session and [capture the original image results](skills/game-visuals/references/forge-host.md). A closed chat needs an explicit resume.
 
 ## Install
 

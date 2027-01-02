@@ -42,7 +42,7 @@ def project(matrix, p):
     return x/w, y/w
 
 
-def check(trace, count, viewport, expected):
+def check(trace, count, viewport, expected, intervals=None):
     """Check every vertex, including points away from the pivot and between beats."""
     parts = trace['parts']
     need(parts and set(parts) == set(expected), 'missing or unexpected rigid details')
@@ -52,13 +52,15 @@ def check(trace, count, viewport, expected):
         need(named(name) and named(owner) and owner == expected[name], 'changed attachment owner')
         need(isinstance(local, list) and len(local) >= 3 and all(vector(p, 3) for p in local),
              'capture three local landmarks')
-        need(isinstance(frames, list) and len(frames) == count, 'incomplete draw timeline')
+        start,end = (intervals or {}).get(name,[0,count-1])
+        need(isinstance(frames, list) and 0<=start<=end<count and len(frames)==end-start+1,
+             'incomplete draw timeline')
         worst, area, change = 0, 0, -1
         for i, frame in enumerate(frames):
             m, pixels = frame['matrix'], frame['pixels']
             need(isinstance(m, list) and len(m) == 3 and all(vector(r, 4) for r in m),
                  'invalid owner transform')
-            need(owners.setdefault((owner, i), m) == m, 'split transforms on a shared owner')
+            need(owners.setdefault((owner, start+i), m) == m, 'split transforms on a shared owner')
             need(isinstance(pixels, list) and len(pixels) == len(local)
                  and all(vector(p, 2) for p in pixels), 'incomplete or invalid draw vertices')
             points = [project(m, p) for p in local]
@@ -76,11 +78,11 @@ def check(trace, count, viewport, expected):
                     change, extreme = delta, i
         need(area >= 2, f'{name} needs three separated, non-collinear landmarks in view')
         landmarks = [[x/viewport[0], y/viewport[1]] for x,y in frames[extreme]['pixels']]
-        report[name] = dict(owner=owner, extreme=extreme, max_error_px=worst, landmarks=landmarks)
+        report[name] = dict(owner=owner, extreme=start+extreme, max_error_px=worst, landmarks=landmarks)
     return report
 
 
-def inspect(take, art, files, bind, count, viewport):
+def inspect(take, art, files, bind, count, viewport, lifetimes=None):
     paths = art.get('assemblies')
     need(isinstance(paths, dict) and set(paths) == set(take['actors']),
          'supply renderer observations for every actor')
@@ -94,8 +96,18 @@ def inspect(take, art, files, bind, count, viewport):
         need(sha not in {files[k] for k in art['references'] + [art['clip']]},
              'render a separate in-engine turn sheet')
         check_image(path, sha)
+        design=rig['assembly']
+        fixed=design.get('active_frames',{})
+        need(fixed.keys()<=design['parts'].keys(),'unknown timed attachment')
+        intervals={}
+        for part, owner in design['parts'].items():
+            key=owner.split('/')[0] if '/' in owner else actor
+            span=fixed.get(part,rig.get('active_frames',[0,count-1]))
+            need(span==(lifetimes or {}).get(key,[0,count-1]) and
+                 all(type(v) is int for v in span), 'attachment timeline differs from replay')
+            intervals[part]=span
         result[actor] = dict(sheet=trace['sheet'],
-                             parts=check(trace, count, viewport, rig['assembly']['parts']))
+                             parts=check(trace, count, viewport, design['parts'],intervals))
     return result
 
 

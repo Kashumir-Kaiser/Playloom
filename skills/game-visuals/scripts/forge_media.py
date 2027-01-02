@@ -6,6 +6,7 @@ import os
 import re
 import subprocess
 import sys
+from pathlib import Path
 
 from forge_bridge import digest, read
 
@@ -53,7 +54,8 @@ def source(path, record, doc, bind, kind='image'):
         require(record['origin'].startswith(('user:', 'project:', 'license:'))
                 and len(record['origin'].split(':',1)[1].strip()) >= 4, 'existing media needs origin')
         return
-    job = read(bind(record['job']))
+    job_path = bind(record['job'])
+    job = read(job_path)
     require(job['schemaVersion']==2 and job['status']=='done' and job['kind']==kind
             and job['artifact']['sha256']==sha and job['provider'] and job['requestedModel']
             and job['receipt']['completedAt'], 'wrong, incomplete or dry-run media job')
@@ -65,8 +67,15 @@ def source(path, record, doc, bind, kind='image'):
             'prompt missing or changed')
     if route=='host_image':
         require(kind=='image' and 'image_gen' in doc['host']['tools'] and job['artSource']=='host_image'
-                and job['receipt']['outcomeCode']=='adopted' and job['adoption']['threadId']
+                and job['receipt']['outcomeCode']=='adopted'
                 and job['adoption']['sourceSha256']==sha, 'missing host adoption')
+        import forge_host
+        if (job['adoption'].get('method') == forge_host.METHOD or job.get('route') == forge_host.METHOD
+                or 'PLAYLOOM_HOST_INDEX' in os.environ or 'PLAYLOOM_HOST_INDEX_SHA256' in os.environ):
+            root = job_path.resolve().parents[len(Path(record['job']).parts)-1]
+            forge_host.check(job, job_path, sha, record['prompt_sha256'], root)
+        else:
+            require(job['adoption']['threadId'], 'missing host adoption')
         return
     require(job['promptSha256']==record['prompt_sha256'], 'different generation prompt')
     require((route=='api' and job['route']=='rest' and job['execution']=='execute')

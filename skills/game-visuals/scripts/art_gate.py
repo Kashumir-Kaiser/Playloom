@@ -123,8 +123,12 @@ def direction(book, spec):
             if rig.get('rig_profile') == 'fox_quadruped':
                 need(kind == 'quadruped', 'name all four feet')
     if take and 'acting' in book:
-        need(all(rig['actions'][-1]['end']+1==book['cameras'][spec['format']]['shots'][-1]['end']
-                 for rig in book['acting']['actors'].values()), 'acting and shot timelines differ')
+        end=book['cameras'][spec['format']]['shots'][-1]['end']
+        for actor,rig in book['acting']['actors'].items():
+            span=rig.get('active_frames',[0,end-1])
+            need(span==take['actors'][actor].get('active_frames',[0,end-1])
+                 and span[1]<end and rig['actions'][-1]['end']==span[1],
+                 'acting and shot timelines differ')
     config = book['cameras'][spec['format']]
     shot_camera.shots(config, config['shots'][-1]['end'])
     need(isinstance(config['camera_lock'], dict), 'lock the camera before rendering')
@@ -288,6 +292,18 @@ def inspect(root, name, production=False, prepare=False):
     if ui:
         evidence['interface'] = ui
         criteria += ('interface',)
+    lifetimes={}
+    if actors and any('active_frames' in r or 'active_frames' in r.get('assembly',{})
+                      for r in rigs.values()):
+        import forge_skin
+        need(data['actor']=='sprite' and manifest and 'acting' in book,
+             'partial timelines require verified renderer evidence')
+        lifetimes=forge_skin.verified_spans(art,bind)
+        for actor,rig in rigs.items():
+            span=rig.get('active_frames',[0,count-1])
+            need(actor in lifetimes and span==lifetimes[actor] and
+                 (span==[0,count-1] or rig.get('rig_profile')=='fox_quadruped'),
+                 'actor timeline differs from replay')
     config = direction(book, spec)
     if config is not None:
         need(all(data[k] == config[k] for k in ('shots','camera_lock'))
@@ -295,11 +311,14 @@ def inspect(root, name, production=False, prepare=False):
              'camera or cues differ from registered direction')
         shot_camera.check(art, data, count)
         if data['actor']=='sprite':
-            need(all(actors <= row['pose_ids'].keys() for row in data['camera_track']),
+            need(all((a in row['pose_ids']) == (lifetimes.get(a,[0,count-1])[0] <= i <=
+                     lifetimes.get(a,[0,count-1])[1])
+                     for i,row in enumerate(data['camera_track']) for a in actors),
                  'missing sprite pose for registered actor')
         evidence['settlement'] = settlement.check(art, data, book, count, bind)
         if actors and 'acting' in book:
-            evidence['acting'] = acting.check(art, data, book, count, bind)
+            evidence['acting'] = acting.check(art, data, book, count, bind,
+                                              {k:v for k,v in lifetimes.items() if k in actors})
             criteria += ('acting',)
         if spec['format'] in ('hd-2d', '2.5d'):
             evidence['lighting'] = shot_light.check(art, data, bind, count, bind(art['clip']))
@@ -326,8 +345,8 @@ def inspect(root, name, production=False, prepare=False):
             need(quality['actor']==take['hero'],'quality and primary rig differ')
             if plan['motion']=='other':
                 need(art['traces'][take['hero']]==art['quality'],'use the inspected 3D rig trace')
-        evidence['actions']=performance.inspect(plan,art,data,files,bind,count,viewport)
-        evidence['assemblies'] = assembly.inspect(take,art,files,bind,count,viewport)
+        evidence['actions']=performance.inspect(plan,art,data,files,bind,count,viewport,lifetimes)
+        evidence['assemblies'] = assembly.inspect(take,art,files,bind,count,viewport,lifetimes)
         mounts = {s['mount'] for rig in take['actors'].values() for action in rig['actions']
                   if (s := performance.carrier(action)) and 'mount' in s}
         evidence['joins'] = grounding.inspect(art,plan,mounts,bind(art['clip']),viewport,visible,bind)
