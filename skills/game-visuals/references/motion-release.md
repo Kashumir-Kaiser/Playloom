@@ -4,7 +4,7 @@ Use this for every actor in every format. Preserve failed attempts. A single blo
 
 ## Physical correctness
 
-Run the [full action timeline](actions.md) through art_gate.py prepare. Keep the actual input, simulation, renderer and trace on one clock. Reject disconnected pose generators, hand-entered telemetry, shorter test windows, fake contacts and successes awarded by timers. Demonstrate a miss with omitted or mistimed input. Check the last rendered frame as carefully as the first. Changing scenery or cloth cannot stand in for joint articulation.
+Check the [assembled artwork](assembly.md) against its own renderer before review. Run the [full action timeline](actions.md) through art_gate.py prepare. Keep the actual input, simulation, renderer and trace on one clock. Reject disconnected pose generators, hand-entered telemetry, shorter test windows, fake contacts and successes awarded by timers. Demonstrate a miss with omitted or mistimed input. Check the last rendered frame as carefully as the first. Changing scenery or cloth cannot stand in for joint articulation.
 
 ## Visual authenticity
 

@@ -34,7 +34,12 @@ class Discovery(unittest.TestCase):
                         palette=dict(light='#ffc552', shadow='#331a63', accent='#fc5500'))
             book['spatial'] = dict(props=[], foliage=[], motion='biped',
                                    takes=dict(approach=dict(hero='hero',actors=dict(hero=dict(
-                                       motion='biped',actions=[dict(id='step',kind='walk',
+                                       motion='biped',assembly=dict(
+                                           contour='Short hood above broad sleeves',
+                                           layers='Sash over the travelling coat',
+                                           joints='Boot overlaps the bent shin',
+                                           parts=dict(clasp='torso',buckle='foot')),
+                                       actions=[dict(id='step',kind='walk',
                                        reference='Reference walk with grounded stop')])))),
                                    ratios=dict(head=.4, hip=.32, shoulders=.29),
                                    reference=book['key'], sha256=book['key_sha256'])

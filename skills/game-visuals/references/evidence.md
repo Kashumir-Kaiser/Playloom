@@ -4,7 +4,7 @@ Paths in JSON are relative to the ledger or QA registry directory. Keep everythi
 
 ## Register before building
 
-Prepare the [style book and scene image](scene.md) first. Pass a JSON object keyed by option ID to `plan_gate.py options ... --brief planning/briefs.json`. Use one entry per candidate.
+Prepare the [style book and scene image](scene.md) with [each actor’s design and attachments](assembly.md) first. Pass a JSON object keyed by option ID to `plan_gate.py options ... --brief planning/briefs.json`. Use one entry per candidate.
 
 ```json
 {

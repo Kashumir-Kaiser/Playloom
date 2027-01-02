@@ -14,7 +14,10 @@ Store the approved image and a JSON file such as `look.json` under the evidence 
 {
   "style":"pixel",
   "spatial":{"motion":"biped","takes":{"ford":{"hero":"hero","actors":{
-    "hero":{"motion":"biped","actions":[
+    "hero":{"motion":"biped","assembly":{
+      "contour":"Cropped cape above the tall boots","layers":"Bronze pin secures the left fold",
+      "joints":"Boot cuff overlaps the shin wrap","parts":{"pin":"chest","buckle":"foot"}
+    },"actions":[
       {"id":"approach","kind":"walk","reference":"Ford rehearsal, four footfalls then a stop."},
       {"id":"ring","kind":"reach","side":0,"target":"bell","reference":"Ford rehearsal, right hand contacts the bell and releases."}
     ]}

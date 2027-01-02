@@ -6,6 +6,7 @@ import math
 import subprocess
 from pathlib import Path
 
+import assembly
 import performance
 import motion_review
 import memory_gate
@@ -306,6 +307,7 @@ def inspect(root, name, production=False, prepare=False):
             if plan['motion']=='other':
                 need(art['traces'][take['hero']]==art['quality'],'use the inspected 3D rig trace')
         evidence['actions']=performance.inspect(plan,art,data,files,bind,count,viewport)
+        evidence['assemblies'] = assembly.inspect(take,art,files,bind,count,viewport)
     if not production:
         memory = memory_gate.inspect(profile, local(root,art['clip']), files[art['clip']],
                                      memory_gate.revision(art,files), count, viewport)
@@ -341,6 +343,7 @@ def inspect(root, name, production=False, prepare=False):
     need(review.get('motion_frames')==[0,count-1] and all(type(i) is int for i in review['motion_frames']), 'review the full animation, including stop and recovery')
     if actors:
         performance.review(evidence['actions'],review)
+        assembly.review(evidence['assemblies'], review)
         director_path = local(root, art['motion_review'])
         blind_path = local(root, art['blind_motion'])
         observer = motion_review.check(read(director_path), read(blind_path), evidence['actions'],

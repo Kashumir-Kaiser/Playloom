@@ -118,8 +118,13 @@ def lock(spec, resolve, register=False):
     check_image(image, book['key_sha256'])
     spatial_lock(spec,book,resolve)
     if 'spatial' in book:
+        import assembly
         import performance
         performance.lock(book['spatial'])
+        for take in book['spatial']['takes'].values():
+            for rig in take['actors'].values():
+                assembly.lock(rig, {support['mount'] for spec in rig['actions']
+                                    if (support := performance.carrier(spec)) and support['kind'] != 'zero_g'})
         takes=book['spatial']['takes']
         if register and len(takes)==1:
             spec.setdefault('take',next(iter(takes)))

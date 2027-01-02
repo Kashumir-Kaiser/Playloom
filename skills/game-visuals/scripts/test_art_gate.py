@@ -150,7 +150,9 @@ if sys.stdin.buffer.read(1)!=b'!': raise RuntimeError('completion')
                              motion='other',rig='hinged gates on a pivot',ratios=dict(width=.3,arm=.5))
         spec_action=dict(id='open',kind='articulation',reference='Iron hinge fixture raises and closes')
         book['spatial']['takes']={'gate':dict(hero='hero',actors=dict(hero=dict(
-            motion='other',rig='hinged gates on a pivot',actions=[spec_action])))}
+            motion='other',rig='hinged gates on a pivot',actions=[spec_action],
+            assembly=dict(contour='Tall panel between the posts',layers='Band over the panel face',
+                          joints='Rolled lip covers the edge',parts=dict(band='panel')))))}
         (self.root/'rig.ppm').write_bytes(b'P6\n64 36\n255\n'+bytes(reversed(range(256)))*27)
         self.write('quality',dict(actor='hero',height=1,
             beats=[dict(id='open',start=0,peak=60,end=119)],
@@ -175,6 +177,14 @@ if sys.stdin.buffer.read(1)!=b'!': raise RuntimeError('completion')
         files = {k:gate.digest(self.root/k) for k in ('game','input','video','driver.py','asset','model')}
         self.write('profile',dict(self.profile,revision=revision(self.art,files),
                                   renderer='Python procedural bars', internal=[800,400]))
+        self.art['assemblies'] = dict(hero='draws')
+        (self.root/'turn.ppm').write_bytes(b'P6\n64 36\n255\n' + (b'\x30\x70\x80'*12 +
+            b'\xff\xcc\x30'*6 + b'\x33\x44\x88'*46)*36)
+        self.write('draws', dict(actor='hero', sheet='turn.ppm',
+            **{k+'_sha256':files[n] for k,n in [('build','game'),('clip','video'),('replay','input')]},
+            parts=dict(band=dict(owner='panel',local=[[0,0,0],[79,0,0],[0,399,0]],frames=[
+                dict(matrix=[[1,0,0,x],[0,1,0,0],[0,0,0,1]],pixels=[[x,0],[x+79,0],[x,399]])
+                for x in range(0,720,6)]))))
         self.write('art',self.art)
         self.review=dict(reviewer='two',model='gpt-6-luna',fork_turns='none',status='pass',
                          first_read=dict(light_and_scale='Small figures lit from upper left.',
@@ -183,6 +193,10 @@ if sys.stdin.buffer.read(1)!=b'!': raise RuntimeError('completion')
                          notes={k:k+' independent synthetic fixture' for k in (*gate.CHECKS,'background','character_scale','animation','foliage_stability','render_treatment')},
                          assets={k:dict(frame=60,fit='pass',appearance=k+' synthetic appearance fixture',
                                         integration=k+' synthetic integration fixture') for k in self.art['inventory']})
+        self.review['assemblies'] = dict(hero=dict(fit='pass',defects=[],
+            silhouette='Panel is taller than wide',construction='The golden band defines the moving face',
+            deformation='The parallel edges retain their separation',
+            parts=dict(band=dict(frame=0,observation='The band meets the left post'))))
         self.review['first_read']['actions']=[dict(kind='articulation',observation='A hinged panel rises then returns')]
         self.review['actions']=dict(open=dict(read=0,frames=[0,60,119],fit='pass',
             weight='The panel slows under its own load',continuity='The hinge remains fixed through the swing'))
@@ -224,6 +238,41 @@ if sys.stdin.buffer.read(1)!=b'!': raise RuntimeError('completion')
         self.director['actions']['open']['phases'].pop()
         self.write('director',self.director)
         with self.assertRaisesRegex(ValueError,'every marked phase'):
+            gate.inspect(self.root,'art')
+
+    def test_assembly_capture_is_mandatory(self):
+        self.write('art',dict(self.art,assemblies={}))
+        with self.assertRaisesRegex(ValueError,'renderer observations'):
+            self.freeze()
+        self.write('art',self.art)
+        data=gate.read(self.root/'draws')
+        self.write('draws',dict(data,clip_sha256='d'*64))
+        with self.assertRaisesRegex(ValueError,'wrong assembly'):
+            self.freeze()
+        data['parts']['band']['frames'][38]['pixels'][1][0] += 2
+        self.write('draws',data)
+        with self.assertRaisesRegex(ValueError,'band frame 38 detached'):
+            self.freeze()
+
+    def test_board_places_attachment_on_decoded_frame(self):
+        data=gate.inspect(self.root,'art',prepare=True)
+        path=self.root/'board.html'
+        gate.board.write(path,self.root,data)
+        page=path.read_text()
+        self.assertIn('band on panel',page)
+        self.assertIn('left:9.875%;top:0.0%',page)
+        self.assertIn('left:0.0%;top:99.75%',page)
+
+    def test_assembly_review_veto(self):
+        actor=self.review['assemblies']['hero']
+        for change in (dict(defects=['loose band']),dict(parts={}),dict(fit='fail'),
+                       dict(parts=dict(band=dict(frame=1,observation='Edge misses the post')))):
+            self.write('review',dict(self.review,assemblies=dict(hero=dict(actor,**change))))
+            with self.subTest(change=change),self.assertRaises(ValueError):
+                gate.inspect(self.root,'art')
+        sheet=self.root/'turn.ppm'
+        sheet.write_bytes(sheet.read_bytes()[:-3] + bytes([100,130,170]))
+        with self.assertRaisesRegex(ValueError,'stale'):
             gate.inspect(self.root,'art')
 
     def test_approved(self):

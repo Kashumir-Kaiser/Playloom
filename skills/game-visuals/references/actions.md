@@ -10,10 +10,16 @@ Add `takes` beside `motion` in the style book's `spatial`. Each take names the p
 {
   "motion":"biped",
   "takes":{"duel":{"hero":"hero","actors":{
-    "hero":{"motion":"biped","actions":[
+    "hero":{"motion":"biped","assembly":{
+      "contour":"Cropped cape above the tall boots","layers":"Bronze pin secures the left fold",
+      "joints":"Boot cuff overlaps the shin wrap","parts":{"pin":"chest","buckle":"foot"}
+    },"actions":[
       {"id":"cut","kind":"sword","side":0,"outcome":"block","event":"clash",
        "reference":"Rehearsal 3, 01.20 s. Guard redirects the blade."}]},
-    "guard":{"motion":"biped","actions":[
+    "guard":{"motion":"biped","assembly":{
+      "contour":"A high crest above wide shoulders","layers":"Lamellar plates overlap the tunic",
+      "joints":"The bracer covers the sleeve opening","parts":{"crest":"head","bracer":"forearm"}
+    },"actions":[
       {"id":"brace","kind":"hit","direction":[1,0,0],"outcome":"block","event":"clash",
        "reference":"Rehearsal 3, 01.20 s. Forearm yields towards the chest."}]}
   }}}

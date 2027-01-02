@@ -32,9 +32,16 @@ main{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(500px,100%),1
 figure{margin:0}img{display:block;width:100%}section{position:relative}
 button{font:inherit;background:#263643;color:white;border:0;margin:0 4px 8px 0;padding:6px 10px}
 button:is(:hover,:focus){outline:2px solid #fadb65}i{display:none;position:absolute;outline:2px solid #fadb65}
-</style><h1>Scene inspection</h1><p>Compare the same object across frames. Focus or hover on its name to see the reported bounds.</p>""")
+</style><h1>Scene inspection</h1><p>Compare the same object across frames. Focus or hover on its name to see its bounds or attachment landmarks. Check each against the footage.</p>""")
         page.write('<p>Revision '+escape(result['snapshot'])+'</p><main><figure><h2>Scene reference</h2>')
         page.write(still(root/result['reference'])+'</figure>')
+        for actor, info in result.get('quality', {}).get('assemblies', {}).items():
+            page.write('<figure><h2>'+escape(actor)+' · assembly</h2>')
+            page.write(still(root/info['sheet'])+'</figure>')
+            for part, probe in info['parts'].items():
+                index = probe['extreme']
+                label = f"{actor} · {part} on {probe['owner']}"
+                rows.setdefault(index, []).append((label, probe['landmarks']))
         for index, draws in sorted(rows.items()):
             page.write(f'<figure><h2>Frame {index}</h2>')
             for j,(name,_) in enumerate(draws):
@@ -43,6 +50,12 @@ button:is(:hover,:focus){outline:2px solid #fadb65}i{display:none;position:absol
                 page.write(f'<button id="{key}">{escape(name)}</button>')
             page.write('<section>'+still(root/result['clip'], index))
             for j,(_,rect) in enumerate(draws):
+                if isinstance(rect[0],list):
+                    for x,y in rect:
+                        page.write(f'<i class="{key}" style="left:{x*100}%;top:{y*100}%;'
+                                   'transform:translate(-50%,-50%);width:5px;height:5px;'
+                                   'border-radius:50%;border:1px solid #080910"></i>')
+                    continue
                 x,y,w,h = [v*100 for v in rect]
                 page.write(f'<i class="asset-{index}-{j}" style="left:{x}%;top:{y}%;width:{w}%;height:{h}%"></i>')
             page.write('</section></figure>')
