@@ -286,9 +286,10 @@ def inspect(plan,art,data,files,bind,count,viewport,lifetimes=None):
                     if previous and previous['kind']==support['kind']=='zero_g':
                         flight.interval(trace['frames'][a-1],rows[0],h,fps)
                     if previous and previous['kind']==support['kind']=='sword_ride' and previous['mount']==support['mount']:
-                        last=flight.deck(trace['frames'][a-1],previous,h)
-                        first=flight.deck(rows[0],support,h)
-                        need(all(math.dist(x,y)<=.01*h for x,y in zip(last,first)),'deck slip across beats')
+                        previous_deck=flight.deck(trace['frames'][a-1],previous,h)
+                        current_deck=flight.deck(rows[0],support,h)
+                        need(all(math.dist(x,y)<=.01*h for x,y in zip(previous_deck,current_deck)),
+                             'deck slip across beats')
                 previous=support
 
                 if kind in COMBAT:

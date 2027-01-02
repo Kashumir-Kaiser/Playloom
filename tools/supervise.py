@@ -43,6 +43,16 @@ def digest(root):
     return checks.tree_digest(files)
 
 
+def host_image_adapter():
+    """Import the host path validator only after the controller checks its checkout."""
+    sys.path.insert(0, str(ROOT/'skills/game-visuals/scripts'))
+    try:
+        import forge_host
+        return forge_host
+    finally:
+        sys.path.pop(0)
+
+
 def revision(root):
     """An inexpensive wake-up hint only. The verifier always hashes every input."""
     result = {}
@@ -84,7 +94,8 @@ class Job:
         self.root, self.work, self.plan = [Path(p[k]).resolve(strict=True)
                                           for k in ('private', 'candidate', 'plan')]
         release.disjoint([ROOT, self.root, self.work, self.plan.parent])
-        require(not policy.resolve().is_relative_to(self.work), 'worker cannot supply policy')
+        self.policy = policy.resolve(strict=True)
+        require(not self.policy.is_relative_to(self.work), 'worker cannot supply policy')
         self.state = self.root/'state.json'
         self.tree, self.plan_sha = p['tree'], p['plan_sha256']
         require(re.fullmatch('[0-9a-f]{40}', self.tree) and
@@ -101,6 +112,16 @@ class Job:
             path = Path(entry['path'])
             require(path.is_absolute() and not path.is_relative_to(self.work), 'external evidence required')
             self.evidence[key]=(path,entry['sha256'])
+        self.refresh = None
+        if 'skin_refresh' in p:
+            entry = p['skin_refresh']
+            require(set(entry)=={'path','sha256'} and set(self.evidence)=={'PLAYLOOM_HOST_INDEX'},
+                    'skin refresh needs pinned originals and cannot override fixed replay evidence')
+            path = Path(entry['path'])
+            require(path.is_absolute() and not path.is_relative_to(self.work) and
+                    not path.is_relative_to(self.root) and re.fullmatch('[0-9a-f]{64}',entry['sha256']),
+                    'pin an independent skin refresh adapter')
+            self.refresh = path,entry['sha256']
         self.timeouts=p.get('timeout_seconds',dict(verify=3600,repair=60 if self.managed else 3600,publish=3600))
         require(isinstance(self.timeouts,dict) and self.timeouts.keys()=={'verify','repair','publish'}
                 and all(type(v) is int and 0<v<=86400 for v in self.timeouts.values()),
@@ -109,18 +130,84 @@ class Job:
 
     def check_plan(self):
         require(checks.fingerprint(self.plan) == self.plan_sha, 'changed plan')
-        for path, sha in self.evidence.values():
+        pins = list(self.evidence.values())
+        if self.refresh:
+            pins.extend([self.refresh,(self.policy,self.pin),(self.plan,self.plan_sha)])
+        for path, sha in pins:
             require(path==path.resolve(strict=True) and path.is_file() and path.stat().st_nlink==1 and
                     checks.fingerprint(path)==sha, 'changed external evidence')
 
+    def check_originals(self, files):
+        """Recheck the live inputs of a saved publication, even after a restart."""
+        if 'PLAYLOOM_HOST_INDEX' not in self.evidence:
+            return
+        path, pin = self.evidence['PLAYLOOM_HOST_INDEX']
+        raw = path.read_bytes()
+        require(hashlib.sha256(raw).hexdigest()==pin, 'changed external evidence')
+        index = checks.parse(raw)
+        adapter = host_image_adapter()
+        entries = index['entries']
+        require(index['commit']==adapter.LOCK['commit'] and isinstance(entries, dict) and entries,
+                'invalid host index')
+        workspace = Path(index['workspace'])
+        for sha in entries.keys() & set(files.values()):
+            entry = entries[sha]
+            source = adapter.original(workspace, entry['source'])
+            require(not source.is_relative_to(self.work) and checks.fingerprint(source)==sha
+                    and source.stat().st_mtime_ns==entry['mtime_ns'], 'changed host output')
+
     def environment(self):
         env = dict(os.environ)
+        env.pop('PLAYLOOM_REFRESH_CONTEXT',None)
         for key in ('PLAYLOOM_HOST_INDEX','PLAYLOOM_SKIN_TRUST'):
             env.pop(key,None)
             env.pop(key+'_SHA256',None)
         for key,(path,sha) in self.evidence.items():
             env.update({key:str(path),key+'_SHA256':sha})
         return env
+
+    def skin_context(self, folder, candidate):
+        return dict(schema='playloom.skin-trust.v1',commit=host_image_adapter().LOCK['commit'],
+                    tree=self.tree,plan_sha256=self.plan_sha,candidate=candidate,
+                    policy=self.pin,attempt=folder.name)
+
+    def skin_pin(self, folder, candidate, files):
+        path = folder/'proof'/'skin.json'
+        script = path.parent/'observe.py'
+        require(folder.parent==self.root and all(p==p.resolve(strict=True) and p.is_file()
+                and p.stat().st_nlink==1 for p in (path,script)), 'invalid private replay index')
+        require(checks.fingerprint(script)==self.refresh[1], 'changed private observer')
+        require(checks.tree_digest(files)==candidate, 'source changed since skin observation')
+        raw = path.read_bytes()
+        index = checks.parse(raw)
+        require(isinstance(index,dict) and 'entries' in index, 'missing refreshed replay entries')
+        entries = index.pop('entries')
+        require(index==self.skin_context(folder,candidate) and isinstance(entries,list) and entries
+                and len(set(entries))==len(entries) and set(entries)<=set(files.values()),
+                'stale or unbound refreshed replay')
+        return hashlib.sha256(raw).hexdigest()
+
+    def refresh_skin(self, folder, candidate, log):
+        """A trusted observer must independently reproduce the submitted replay on each try."""
+        path, pin = self.refresh
+        source = path.read_bytes()
+        require(hashlib.sha256(source).hexdigest()==pin, 'changed skin refresh adapter')
+        proof = folder/'proof'
+        proof.mkdir(mode=0o700)
+        # Execute exactly the pinned bytes, without imports from the submission or script directory.
+        script = proof/'observe.py'
+        with script.open('xb') as stream:
+            stream.write(source)
+        env = self.environment()
+        env['PLAYLOOM_REFRESH_CONTEXT'] = checks.canonical(self.skin_context(folder,candidate))
+        proc = execute([sys.executable,'-I','-B',script,self.work,self.plan,proof/'skin.json'],
+                       self.timeouts['verify'],cwd=proof,env=env,stdin=subprocess.DEVNULL,
+                       stdout=log,stderr=subprocess.STDOUT)
+        require(proc.returncode==0, 'independent skin refresh failed')
+        self.check_plan()
+        files = checks.snapshot(self.work)
+        self.check_originals(files)
+        return self.skin_pin(folder,candidate,files)
 
     def accepted(self):
         """Missing, stale and partial results never authorize a stop."""
@@ -154,6 +241,10 @@ class Job:
         for key, option in plan['options'].items():
             require(checks.fingerprint(out/(key.lower()+'.mp4')) == current[option['clip']],
                     'stale clip')
+        self.check_originals(current)
+        if self.refresh:
+            require(state['skin_sha256']==self.skin_pin(out.parent,state['candidate'],current),
+                    'changed refreshed replay')
         return checks.tree_digest(current) == state['candidate']
 
     def record(self, folder, phase, **fields):
@@ -205,21 +296,30 @@ class Job:
         runner = folder/'runner'
         runner.mkdir()
         results, out = runner/'results.json', folder/'output'
+        proof = {}
         with (folder/'verification.log').open('xb') as log:
+            env = self.environment()
+            if self.refresh:
+                proof['skin_sha256'] = self.refresh_skin(folder,candidate,log)
+                env.update(PLAYLOOM_SKIN_TRUST=str(folder/'proof'/'skin.json'),
+                           PLAYLOOM_SKIN_TRUST_SHA256=proof['skin_sha256'])
             # Only the host runner has access to this fresh results directory.
-            check = execute([*self.verify, self.work, self.plan, results], self.timeouts['verify'], cwd=runner, env=self.environment(),
+            check = execute([*self.verify, self.work, self.plan, results], self.timeouts['verify'], cwd=runner, env=env,
                                    stdin=subprocess.DEVNULL, stdout=log, stderr=subprocess.STDOUT)
             require(check.returncode==0, 'approved runner failed')
             require(results.is_file() and not results.is_symlink(), 'missing runner evidence')
             self.check_plan()
-            env = dict(self.environment(), PLAYLOOM_TREE=self.tree, PLAYLOOM_RELEASE_SHA256=self.plan_sha,
+            if self.refresh:
+                require(self.skin_pin(folder,candidate,checks.snapshot(self.work))==proof['skin_sha256'],
+                        'changed refreshed replay')
+            env.update(PLAYLOOM_TREE=self.tree, PLAYLOOM_RELEASE_SHA256=self.plan_sha,
                        PLAYLOOM_CANDIDATE_SHA256=candidate, PLAYLOOM_RESULTS_SHA256=checks.fingerprint(results))
             proc = execute([sys.executable, '-I', '-B', ROOT/'tools/release.py',
                                    self.work, self.plan, results, out], self.timeouts['publish'], env=env, cwd=folder,
                                   stdin=subprocess.DEVNULL, stdout=log, stderr=subprocess.STDOUT)
             require(proc.returncode==0 and out.is_dir(), 'native publisher refused comparison')
         require(digest(self.work)==candidate, 'source changed after review')
-        self.record(folder, 'published', delivery=digest(out), candidate=candidate)
+        self.record(folder, 'published', delivery=digest(out), candidate=candidate, **proof)
         require(self.accepted(), 'delivery changed during publication')
 
     def step(self):

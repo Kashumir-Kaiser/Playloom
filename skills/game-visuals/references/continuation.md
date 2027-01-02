@@ -19,7 +19,15 @@ Set up a private directory for one job, a separate writable candidate and an imm
 }
 ```
 
-When using [ChatGPT image adoption](forge-host.md) or live raster rigs, add an `evidence` object to the policy. The only allowed keys are `PLAYLOOM_HOST_INDEX` and `PLAYLOOM_SKIN_TRUST`. Each value has an absolute `path` and approved `sha256`. The supervisor supplies these pins to the verifier and publisher, checks them on every attempt and rejects candidate-owned or changed indexes. Launch a fresh pinned job after independent recapture changes an index. Keep failed attempts for diagnosis.
+When using [ChatGPT image adoption](forge-host.md) or live raster rigs, add an `evidence` object to the policy. The only allowed keys are `PLAYLOOM_HOST_INDEX` and `PLAYLOOM_SKIN_TRUST`. Each value has an absolute `path` and approved `sha256`. The supervisor supplies these pins to the verifier and publisher, checks them on every attempt and rejects candidate-owned or changed indexes. Changing a fixed index requires a fresh pinned job.
+
+### Optional live skin refresh
+
+To reobserve corrected builds on each attempt, keep the fixed `PLAYLOOM_HOST_INDEX`, omit `PLAYLOOM_SKIN_TRUST` and add `"skin_refresh": {"path": "/host/observe.py", "sha256": "<reviewed script digest>"}` at the top level before pinning the policy. Use a standalone, independently reviewed Python observer outside the candidate and private job. Keep the original images, observer and plan under host control.
+
+The supervisor runs a verified copy with `python -I -B` in a fresh private directory, subject to the verify timeout. The arguments are the candidate, frozen plan and new index path. Independently replay the exact build in isolation and compare [all recorded skin evidence](forge-host.md) before approving its replay digests. Never execute candidate code with host privileges or certify a worker-supplied list. Write the JSON object from `PLAYLOOM_REFRESH_CONTEXT` with only one added key, `entries`, holding the observed replay SHA-256 values. Return nonzero on any discrepancy.
+
+The context binds the attempt, policy, plan, candidate, validator tree and Forge commit. A failed observation retries without reusing an earlier index. Successful refresh still requires the full verifier and native publisher. Keep the private proof with its attempt so `wait` and `resume` can revalidate it.
 
 Use a POSIX host with Python 3.11+, Git and the locked toolchain. Keep commands and evidence under independent host control, outside the builders' accounts. The controller appends three arguments to each host command without evaluating shell strings.
 

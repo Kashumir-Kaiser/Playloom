@@ -1,9 +1,17 @@
 """Physical controls for banked blade contact and unsupported translation."""
+import json
 import math
+from pathlib import Path
+import subprocess
+import tempfile
 import unittest
 
+import anatomy
 import flight
 import performance
+import scene
+from test_combat import swing
+from test_pair_replay import W, H, FLOOR, draw, project
 
 
 def deck():
@@ -56,6 +64,58 @@ class Flight(unittest.TestCase):
         rows[4]['foot'][0][2]+=.1
         with self.assertRaisesRegex(ValueError,'leave'):
             flight.check(spec,{},rows,1,30)
+
+    def test_consecutive_sword_rides_keep_source_frames(self):
+        with tempfile.TemporaryDirectory() as folder:
+            root=Path(folder)
+            spec=deck()[0]
+            actions=[dict(spec,id=k) for k in ('out','back')]
+            rig=dict(motion='biped',actions=actions)
+            plan=dict(motion='biped',takes=dict(ride=dict(hero='rider',actors=dict(rider=rig))))
+            performance.lock(plan)
+            art=dict(intent=dict(take='ride'),inventory=dict(rider=dict(role='actor'),sword=dict(role='surface')),
+                     traces=dict(rider='ride.json'),clip='ride.mkv',build='renderer.py',replay='input.json')
+            beats=[dict(id=a['id'],start=i,peak=i+6,end=i+10) for a,i in zip(actions,(0,11))]
+            rows=swing('strike','miss')[2]+swing('strike','miss')[2]
+            trace=dict(actor='rider',height=1,units_per_world=1,frames=rows,beats=beats,contacts=[])
+            camera=dict(samples=[])
+            frames=[]
+            for i,row in enumerate(rows):
+                x=i*.02
+                for joint in anatomy.JOINTS:
+                    for point in row[joint]:
+                        point[0]+=x
+                row.update(index=i,root=[x,0,0],head=[x,.92,0],knee_forward=[[1,0,0]]*2,
+                           deck=[x,0,0],forward=[1,0,0],up=[0,1,0],com=[x,.5,0])
+                pixels=bytearray(W*H)
+                draw(pixels,row,245)
+                mask=pixels.translate(bytes(int(v==245) for v in range(256)))
+                pixels[(FLOOR+1)*W:(FLOOR+4)*W]=bytes([128])*3*W
+                frames.append(pixels)
+                if i in (0,6,10,17,21):
+                    name=f'soles-{i}.bin'
+                    (root/name).write_bytes(mask)
+                    trace['contacts'].append(dict(index=i,mask=name,soles=list(map(project,row['foot']))))
+                    camera['samples'].append(dict(frame=i,hero=row['root'],draws=['rider','sword']))
+            (root/art['build']).write_bytes(Path(__file__).read_bytes())
+            (root/art['replay']).write_text(json.dumps(beats))
+            subprocess.run(['ffmpeg','-v','error','-f','rawvideo','-pix_fmt','gray','-s',f'{W}x{H}',
+                            '-r','30','-i','-','-c:v','ffv1',str(root/art['clip'])],
+                           input=b''.join(frames),check=True,timeout=30)
+            files={}
+            for key in ('build','clip','replay'):
+                files[art[key]]=trace[key+'_sha256']=scene.digest(root/art[key])
+            count,viewport=scene.media(root/art['clip'],files[art['clip']])
+            def inspect():
+                (root/art['traces']['rider']).write_text(json.dumps(trace))
+                return performance.inspect(plan,art,camera,files,root.joinpath,count,viewport)
+            result=inspect()
+            self.assertEqual(result['out']['frames'],[0,6,10])
+            self.assertEqual(result['back']['frames'],[11,17,21])
+            for row in rows[11:]:
+                row['deck'][0]+=.02
+            with self.assertRaisesRegex(ValueError,'deck slip across beats'):
+                inspect()
 
     def test_thrust_needs_traction_or_binding(self):
         spec,rows=deck()
