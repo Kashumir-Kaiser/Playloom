@@ -146,6 +146,25 @@ class Interface(unittest.TestCase):
         with self.assertRaisesRegex(ValueError,'runtime draws'):
             self.check()
 
+    def test_small_wrong_readout_inside_a_large_control(self):
+        row = self.views[0]['samples'][0]
+        with Image.open(self.path(row['layer'])) as original:
+            ui = original.copy()
+        # Nine pixels of a 162-pixel gauge. Its average error is below 14.
+        ImageDraw.Draw(ui).rectangle((46,8,48,10),fill='#ffeedd')
+        ui.save(self.path(row['layer']))
+        with self.assertRaisesRegex(ValueError,'mismatched control detail'):
+            self.check()
+
+    def test_equal_brightness_does_not_hide_a_recolored_indicator(self):
+        import numpy as np
+        expected = np.zeros((12,60,3),dtype=np.uint8)
+        expected[:,:] = [255,0,0]
+        actual = expected.copy()
+        actual[:6,:6] = [0,130,0]
+        with self.assertRaisesRegex(ValueError,'mismatched control detail'):
+            gate.check_control(expected,actual)
+
     def test_low_contrast_feedback_in_actual_clip(self):
         # The foreground and background move, but the feedback area is flat.
         self.views[0]['samples'][0]['content']['lift'] = [29,5,18,6]

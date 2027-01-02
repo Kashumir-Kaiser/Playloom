@@ -61,6 +61,23 @@ def frame(path, index, size):
     return np.frombuffer(out.stdout,dtype=np.uint8).reshape(size[1],size[0],3)
 
 
+def check_control(expected, actual):
+    """A changed digit can disappear in a large panel average."""
+    import numpy as np
+    delta = expected.astype(np.float32) - actual
+    h,w = (min(n,6) for n in delta.shape[:2])
+
+    def peak(error):
+        # Sliding windows include the last row and column. Keep thin controls.
+        sums = np.pad(error,((1,0),(1,0))).cumsum(0,dtype=np.float64).cumsum(1)
+        return (sums[h:,w:] + sums[:-h,:-w] - sums[h:,:-w] - sums[:-h,w:]).max() / (h*w)
+
+    # Chroma subsampling blurs colored edges more than luma edges.
+    luma = np.abs(delta @ np.array([.299,.587,.114],dtype=np.float32))
+    need(peak(luma)<=18 and peak(np.abs(delta).mean(axis=2))<=36,
+         'mismatched control detail in recorded UI')
+
+
 def contrast(pixels, visible):
     """Screen out flat feedback regions. Blind readers still check individual glyphs."""
     import numpy as np
@@ -110,6 +127,7 @@ def sample(row, clip, size, detail, colors, inset, hud, bind, draws, group, acto
         need(not zone.any(), 'readouts or controls overlap')
         zone[:] = True
         need(opaque[y:b,x:r].sum()>=8 and error[y:b,x:r].mean()<=14, 'missing or mismatched control')
+        check_control(rendered[y:b,x:r],actual[y:b,x:r])
         if key==row['feedback']:
             patch = overlay[y:b,x:r].copy()
             patch[patch[:,:,3]<128]=0
