@@ -28,7 +28,7 @@ In the style book, add `interface` alongside `ui_fx`. Identify every HUD, menu a
 }
 ```
 
-Use `hud` for gameplay, `screen` for a primary interface and `menu` for a secondary interaction. Name the runtime inventory group with role `ui`. Include the approved RGBA detail crop in art references and approval hashes. Use a visible, stable part of the control in output pixels at each tested size. The study locks before implementation. Keep the scene key separate. Follow normal source checks for imported art.
+Use `hud` for gameplay, `screen` for a primary interface and `menu` for a secondary interaction. Name the runtime inventory group with role `ui`. Include the approved RGBA detail crop in art references and approval hashes. Use a visible, stable part of the control in output pixels at each tested size. Register each imported illustration inside the format’s Forge `jobs` table. The study locks before implementation. Keep the scene key separate. Follow normal source checks for imported art.
 
 ## Record actual play
 
@@ -46,7 +46,7 @@ A sample looks like this.
 }
 ```
 
-Export the full scene underneath and the straight-alpha RGBA interface before compositing. Give pixel rectangles as x, y, width, height. Cover the actual readouts, controls and prompts separately from decorative bleed. For HUDs give the protected action area. Include presentation samples in camera draws. Track one stable feedback region through a state sequence, including moving indicators inside it. Record each state's trigger, even when it is a held input. The gate checks the approved detail, palette, spacing, protected area, composite against decoded footage, and visible response in the same pixels. It cannot judge art direction alone.
+Export the full scene underneath and the straight-alpha RGBA interface before compositing. Give pixel rectangles as x, y, width, height. Cover the actual readouts, controls and prompts separately from decorative bleed. For HUDs give the protected action area. Include presentation samples in camera draws. Track one stable feedback region through a state sequence, including moving indicators inside it. Record each state's trigger, even when it is a held input. The gate checks the approved detail, palette, spacing, protected area, composite against decoded footage, and visible response in the same pixels. The playback check requires at least eight local pixel pairs with 4.5:1 luminance contrast in the active readout, using the standard-text target from [Xbox Accessibility Guideline 102](https://learn.microsoft.com/en-us/gaming/accessibility/xbox-accessibility-guidelines/102). This catches flat controls. Inspect each glyph, prompt and focus change separately at playing size.
 
 ## Blind and informed review
 

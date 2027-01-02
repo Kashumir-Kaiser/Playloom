@@ -129,6 +129,9 @@ def plan_for(book, spec):
             (world=='interface')==(spec['view']=='screen') and (world=='mesh')==(fmt in ('2.5d','3d')),
             'wrong world classification')
     jobs = plan['jobs']
+    require(isinstance(jobs,dict) and not any(isinstance(item,dict) and
+            ('kind' in item or 'groups' in item) for key,item in plan.items() if key!='jobs'),
+            'register each art source inside the jobs table')
     require((world=='level')==any(j['kind']=='map' for j in jobs.values()),
             'playable level requires validated map')
     for job in jobs.values():

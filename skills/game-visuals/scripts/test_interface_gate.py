@@ -145,3 +145,21 @@ class Interface(unittest.TestCase):
         self.camera['samples'][0]['draws'].clear()
         with self.assertRaisesRegex(ValueError,'runtime draws'):
             self.check()
+
+    def test_low_contrast_feedback_in_actual_clip(self):
+        # The foreground and background move, but the feedback area is flat.
+        self.views[0]['samples'][0]['content']['lift'] = [29,5,18,6]
+        with self.assertRaisesRegex(ValueError,'contrast'):
+            self.check()
+
+    def test_misplaced_ui_art_job_cannot_disappear(self):
+        import forge_gate
+        street = dict(kind='plate',groups=['street'],route='existing')
+        plan = dict(world='stage',jobs=dict(street=street))
+        book = dict(forge={'2d':plan})
+        spec = dict(format='2d',view='side')
+        plan['portrait'] = dict(kind='plate',groups=['ui'],route='host_image')
+        with self.assertRaisesRegex(ValueError,'jobs table'):
+            forge_gate.plan_for(book,spec)
+        plan['jobs']['portrait'] = plan.pop('portrait')
+        self.assertEqual(len(forge_gate.plan_for(book,spec)['jobs']),2)

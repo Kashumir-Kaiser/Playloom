@@ -61,6 +61,19 @@ def frame(path, index, size):
     return np.frombuffer(out.stdout,dtype=np.uint8).reshape(size[1],size[0],3)
 
 
+def contrast(pixels, visible):
+    """Screen out flat feedback regions. Blind readers still check individual glyphs."""
+    import numpy as np
+    rgb = pixels / 255.
+    light = np.where(rgb <= .04045, rgb/12.92, ((rgb+.055)/1.055)**2.4) @ [.2126,.7152,.0722] + .05
+    pairs = 0
+    for v, mask in ((light, visible), (light.T, visible.T)):
+        left, right = v[:, :-2], v[:, 2:]
+        edges = np.maximum(left,right) >= 4.5*np.minimum(left,right)
+        pairs += int((edges & (mask[:, :-2] | mask[:, 2:])).sum())
+    need(pairs >= 8, 'feedback lacks readable local contrast in the recording')
+
+
 def sample(row, clip, size, detail, colors, inset, hud, bind, draws, group, actors):
     from PIL import Image
     import numpy as np
@@ -101,6 +114,7 @@ def sample(row, clip, size, detail, colors, inset, hud, bind, draws, group, acto
             patch = overlay[y:b,x:r].copy()
             patch[patch[:,:,3]<128]=0
             displayed = actual[y:b,x:r].astype(np.int16)
+            contrast(displayed,opaque[y:b,x:r])
     if hud:
         x,y,r,b = rectangle(row['action'],size,0)
         need(not used[y:b,x:r].any() and not opaque[y:b,x:r].any(), 'HUD obscures play')
