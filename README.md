@@ -13,6 +13,8 @@ Four Codex skills for game design, art, development and playtesting.
 
 Keep every comparison private until **all** options pass. The [independent publisher](skills/game-visuals/references/publication.md) checks the approved test set and reruns native validation from a clean checkout. Only its complete output is eligible for delivery. The original Cloudwillow R7 failures run in CI.
 
+Use the [host supervisor](skills/game-visuals/references/continuation.md) for automatic retries. After a worker exits it reruns verification, sends failures for repair and waits for the complete release. Installing the four skills alone cannot keep a chat running.
+
 ## Install
 
 Run from your game project in Bash or Git Bash. Use Python 3.11+, FFmpeg and FFprobe. Each visual option, art inspection and blind playtest needs a fresh Luna 6.0 agent. The commands below are for a fresh install. For upgrades, back up local changes and replace all four skill directories together.

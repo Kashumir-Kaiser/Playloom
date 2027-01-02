@@ -3,6 +3,8 @@ name: game-production
 description: Implement an approved game plan or feature with minimal reusable code, profiling, regression tests, immutable build receipts and concurrent fresh-context player verification. Use for game coding, art, UI/HUD, optimization, fixes and integration after scope approval; route unresolved game design to game-preproduction.
 ---
 
+For authorized comparisons, start or resume the [host supervisor](../game-visuals/references/continuation.md). A failed check blocks delivery. Keep repairing and rerunning until the complete set passes. A worker summary, a retry or a new chat cannot clear a failure. Respect user cancellation.
+
 Keep failed or unverified artifacts private. A supplemental test or disclosure cannot waive a failure. Use the [independent publisher](../game-visuals/references/publication.md) for comparisons.
 
 # Game production
