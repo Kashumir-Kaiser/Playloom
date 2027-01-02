@@ -1,5 +1,8 @@
 """Synthetic fixtures test gate logic, not real reviewers or game behavior."""
 import hashlib
+import json
+from io import BytesIO
+from PIL import Image
 from pathlib import Path
 import tempfile
 import unittest
@@ -32,6 +35,123 @@ class Gate(unittest.TestCase):
                               "isolation_evidence":"isolation.txt","player_report":"player.txt",
                               "observation_evidence":"capture.txt","parent_reconciliation":"parent.txt"}]}
             self.doc["deliverables"].append(row)
+        self.interface_fixture(0)
+
+    def interface_fixture(self,i):
+        row=self.row(i); attempt=self.last(i); prefix=row['id']
+        def write(name,content):
+            p=self.root/(prefix+'-'+name)
+            p.write_bytes(content if isinstance(content,bytes) else json.dumps(content).encode())
+            return {'path':p.name,'sha256':hashlib.sha256(p.read_bytes()).hexdigest()}
+        def png(n):
+            buf=BytesIO();Image.new('RGB',(12,12),(n*40,20,80)).save(buf,format='PNG');return buf.getvalue()
+        captures=[write(str(n)+'.png',png(n)) for n in range(5)]
+        (self.root/row['art']).write_text(json.dumps({'author':'creator','approval':{'sha256':[captures[4]['sha256']]}}))
+        row['surface_id']=prefix+'-surface'
+        self.visual_evidence[row['art']]={'quality':{'interface':{row['surface_id']:{
+            'kind':'hud' if row['kind']=='hud' else 'menu','group':'test-group',
+            'views':[],'world_sha256':captures[4]['sha256']}}}}
+        words='The copper gauge fills as the engine warms'
+        roles=['navigate','activate','recover'] if row['kind']=='ui' else ['observe_change','alternate']
+        player={'artifact_sha256':row['artifact_sha256'],'reviewer_run_id':attempt['reviewer_run_id'],
+                'deliverable_id':prefix,'player_report_sha256':hashlib.sha256((self.root/attempt['player_report']).read_bytes()).hexdigest(),
+                'first_read':dict.fromkeys(('scene','goal','interactive','uncertainty','visual_read'),words),
+                'steps':[dict({k:words+' '+k for k in ('input','before','after','interpretation')},role=role,
+                              elapsed_ms=n*1000,capture=captures[n]) for n,role in enumerate(roles,1)]}
+        player['first_read'].update(capture=captures[0],elapsed_ms=0)
+        p=write('player.json',player);attempt['ui_player_evidence']=p['path']
+        design={'artifact_sha256':row['artifact_sha256'],'style_sha256':self.doc['style_sha256'],
+                'deliverable_id':prefix,'player_evidence_sha256':p['sha256'],'status':'pass','blockers':[],
+                'reviewer':'independent-design-reviewer','world_reference':captures[4],'surface_capture':captures[1]}
+        design['design_result']='world_specific'
+        fields={'world_motif':('world_feature','interface_feature','relationship'),
+                'material_and_form':('world_material','surface_treatment','relationship'),
+                'layout':('placement','play_reason'),'typography':('type_treatment','world_reason','legibility'),
+                'state_feedback':('state_change','visible_cue','meaning'),
+                'safe_areas':('viewport','obstruction_check','result'),
+                'generic_comparison':('substitute','lost_or_changed_cue','reason')}
+        for key,names in fields.items(): design[key]={n:words+' '+n for n in names}
+        row['ui_design_review']=write('design.json',design)['path']
+
+    def edit_record(self,path,edit):
+        p=self.root/path; obj=json.loads(p.read_text());edit(obj);p.write_text(json.dumps(obj))
+
+    def test_interface_requires_blind_and_informed_evidence(self):
+        del self.last()['ui_player_evidence'];self.expect_issue('structured interface player evidence')
+        self.interface_fixture(0);del self.row()['ui_design_review'];self.expect_issue('informed interface design review')
+
+    def test_interface_first_read_and_real_state(self):
+        path=self.last()['ui_player_evidence']
+        self.edit_record(path,lambda p:p['first_read'].update(scene=True))
+        self.expect_issue('first read needs concrete')
+        self.interface_fixture(0)
+        self.edit_record(path,lambda p:p['steps'][0].update(elapsed_ms=0))
+        self.expect_issue('follow the first read')
+        self.interface_fixture(0)
+        self.edit_record(path,lambda p:p['steps'][0].update(capture=p['first_read']['capture']))
+        self.expect_issue('distinct state capture')
+        self.interface_fixture(0)
+        self.edit_record(path,lambda p:p['steps'][1].update(role='observe_change'))
+        self.expect_issue('alternate case')
+
+    def test_ui_requires_playable_navigation_and_recovery(self):
+        self.row()['kind']='ui';self.interface_fixture(0);self.assertEqual(self.issues(),[])
+        self.edit_record(self.last()['ui_player_evidence'],lambda p:p['steps'].pop())
+        self.expect_issue('navigation, activation and recovery')
+
+    def test_surface_binding_and_world_reference(self):
+        for surface in (None,' HUD-1-surface','other'):
+            self.row()['surface_id']=surface
+            self.expect_issue('surface_id must match')
+        self.interface_fixture(0)
+        self.visual_evidence[self.row()['art']]['quality']['interface'][self.row()['surface_id']]['kind']='menu'
+        self.expect_issue('correct kind')
+        self.interface_fixture(0)
+        self.visual_evidence[self.row()['art']]['quality']['interface'][self.row()['surface_id']]['world_sha256']='0'*64
+        self.expect_issue('approved world reference')
+
+    def test_surface_cannot_be_claimed_twice(self):
+        self.row(1)['kind']='hud';self.interface_fixture(1)
+        surface=self.row()['surface_id']
+        self.row(1)['surface_id']=surface
+        interfaces=self.visual_evidence[self.row(1)['art']]['quality']['interface']
+        interfaces[surface]=interfaces.pop(next(iter(interfaces)))
+        self.expect_issue('already claimed')
+
+    def test_decode_and_compare_pixels_not_file_bytes(self):
+        path=self.last()['ui_player_evidence']
+        player=json.loads((self.root/path).read_text())
+        first=self.root/player['first_read']['capture']['path']
+        step=self.root/player['steps'][0]['capture']['path']
+        with Image.open(first) as img:
+            from PIL.PngImagePlugin import PngInfo
+            meta=PngInfo();meta.add_text('comment','Different encoding same pixels')
+            img.save(step,pnginfo=meta)
+        self.edit_record(path,lambda p:p['steps'][0]['capture'].update(sha256=hashlib.sha256(step.read_bytes()).hexdigest()))
+        self.expect_issue('distinct state capture')
+        step.write_bytes(b'\x89PNG\r\n\x1a\nX')
+        self.edit_record(path,lambda p:p['steps'][0]['capture'].update(sha256=hashlib.sha256(step.read_bytes()).hexdigest()))
+        self.expect_issue('distinct state capture')
+
+    def test_design_reviewer_cannot_be_creator_or_player(self):
+        path=self.row()['ui_design_review']
+        for who in ('creator',self.last()['reviewer_run_id'],' independent-design-reviewer '):
+            self.edit_record(path,lambda d:d.update(reviewer=who))
+            self.expect_issue('independent reviewer identity')
+
+    def test_design_review_requires_world_links_and_frozen_blind_read(self):
+        path=self.row()['ui_design_review']
+        self.edit_record(path,lambda d:d.update(world_motif=True,generic_comparison='pass'))
+        self.expect_issue('world_motif');self.expect_issue('generic_comparison')
+        self.interface_fixture(0)
+        self.edit_record(path,lambda d:d.update(player_evidence_sha256='0'*64))
+        self.expect_issue('follow the frozen blind evidence')
+        self.interface_fixture(0)
+        self.edit_record(path,lambda d:d.update(world_reference={'path':'missing','sha256':'0'*64}))
+        self.expect_issue('verified approved world reference')
+        self.interface_fixture(0)
+        self.edit_record(path,lambda d:d.update(design_result='reskinned'))
+        self.expect_issue('generic or reskinned')
     def issues(self):return check(self.doc,self.root)
     def row(self,i=0):return self.doc["deliverables"][i]
     def last(self,i=0):return self.row(i)["attempts"][-1]

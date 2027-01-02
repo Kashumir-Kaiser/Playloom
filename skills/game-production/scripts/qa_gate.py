@@ -6,6 +6,7 @@ import json
 import re
 import sys
 from pathlib import Path
+from PIL import Image
 
 SCRIPTS = Path(__file__).resolve().parent
 sys.path[:0] = [str(SCRIPTS),str(SCRIPTS.parents[1] / 'game-visuals' / 'scripts')]
@@ -61,6 +62,125 @@ def dependency_snapshot(rows, item):
     return result
 
 
+def check_interface_review(root, row, attempt, style_sha, world_sha):
+    """Check blind interaction evidence and the subsequent informed design review.
+
+    The reviewer and parent verify the observations against the captures. These
+    checks establish scope and provenance, and cannot judge artistic merit.
+    """
+    errors=[]
+    def require(condition, message):
+        if not condition: errors.append(message)
+    def detail(value):
+        return (isinstance(value,str) and len(value.split()) >= 5
+                and not re.search(r'(?i)\b(todo|tbd|placeholder|synthetic|dummy|pending)\b',value))
+    def read_record(path):
+        p=safe_file(root,path)
+        if not p: return {}
+        try:
+            data=json.loads(p.read_text())
+            return data if isinstance(data,dict) else {}
+        except (ValueError, OSError, UnicodeError): return {}
+    def bound_file(ref, media=False, pixels=False):
+        if not isinstance(ref,dict): return None
+        p=safe_file(root,ref.get('path'))
+        if not p or ref.get('sha256')!=digest(p): return None
+        if media:
+            try:
+                with Image.open(p) as image:
+                    image.load()
+                    if pixels:
+                        rgb=image.convert('RGBA')
+                        return hashlib.sha256(str(rgb.size).encode()+rgb.tobytes()).hexdigest()
+            except (OSError, ValueError, SyntaxError, Image.DecompressionBombError): return None
+        return ref['sha256']
+
+    player_path=attempt.get('ui_player_evidence')
+    player=read_record(player_path)
+    require(bool(player), 'missing structured interface player evidence')
+    if not player: return errors
+    for key,expected in [('artifact_sha256',row.get('artifact_sha256')),
+                         ('reviewer_run_id',attempt.get('reviewer_run_id')),
+                         ('deliverable_id',row.get('id'))]:
+        require(player.get(key)==expected, 'interface player '+key+' does not match')
+    report=safe_file(root,attempt.get('player_report'))
+    require(report is not None and player.get('player_report_sha256')==digest(report),
+            'interface player report digest does not match')
+    first=player.get('first_read',{})
+    if not isinstance(first,dict): first={}
+    require(all(detail(first.get(k)) for k in ('scene','goal','interactive','uncertainty','visual_read')),
+            'first read needs concrete scene, goal, interaction, uncertainty and visual observations')
+    first_capture=bound_file(first.get('capture'),True,True)
+    require(bool(first_capture),'first read needs a verified capture')
+    time=first.get('elapsed_ms')
+    require(type(time) is int and time >= 0,'first read needs elapsed time before input')
+    if type(time) is not int: time=-1
+    steps=player.get('steps')
+    if not isinstance(steps,list): steps=[]
+    require(len(steps)>=2,'interface play needs multiple observed actions')
+    roles=[]
+    captures={first_capture} if first_capture else set()
+    for step in steps:
+        if not isinstance(step,dict):
+            errors.append('invalid interface play step');continue
+        role=step.get('role');roles.append(role)
+        now=step.get('elapsed_ms')
+        require(type(now) is int and now>time,'player actions must follow the first read in order')
+        if type(now) is int: time=now
+        inp=step.get('input')
+        require(isinstance(inp,str) and len(inp.split())>=2 and
+                all(detail(step.get(k)) for k in ('before','after','interpretation')) and
+                step.get('before')!=step.get('after'),
+                'player action needs concrete input, states and interpretation')
+        capture=bound_file(step.get('capture'),True,True)
+        require(bool(capture) and capture not in captures,'player action needs a distinct state capture')
+        if capture: captures.add(capture)
+    needed={'navigate','activate','recover'} if row.get('kind')=='ui' else {'observe_change','alternate'}
+    require(needed.issubset(set(r for r in roles if isinstance(r,str))),
+            'player must exercise navigation, activation and recovery' if row.get('kind')=='ui'
+            else 'HUD player must observe a gameplay state change and alternate case')
+
+    design=read_record(row.get('ui_design_review'))
+    require(bool(design),'missing informed interface design review')
+    if not design: return errors
+    player_file=safe_file(root,player_path)
+    require(player_file is not None and design.get('player_evidence_sha256')==digest(player_file),
+            'design review must follow the frozen blind evidence')
+    require(design.get('artifact_sha256')==row.get('artifact_sha256') and
+            design.get('style_sha256')==style_sha and design.get('deliverable_id')==row.get('id'),
+            'interface design review scope or style does not match')
+    require(design.get('status')=='pass' and design.get('blockers')==[],
+            'interface design review must pass without blockers')
+    art=read_record(row.get('art'))
+    reviewer=design.get('reviewer')
+    require(isinstance(reviewer,str) and bool(reviewer.strip()) and reviewer==reviewer.strip() and
+            reviewer not in (attempt.get('reviewer_run_id'),art.get('author')),
+            'interface design review needs an independent reviewer identity')
+    world=bound_file(design.get('world_reference'),True)
+    approved=art.get('approval',{}).get('sha256',[]) if isinstance(art.get('approval'),dict) else []
+    require(world is not None and world==world_sha and isinstance(approved,list) and world in approved,
+            'interface design review needs a verified approved world reference image')
+    surface=bound_file(design.get('surface_capture'),True,True)
+    require(surface is not None and surface in captures,'design review must reference a blind state capture')
+    observations={
+        'world_motif':('world_feature','interface_feature','relationship'),
+        'material_and_form':('world_material','surface_treatment','relationship'),
+        'layout':('placement','play_reason'),
+        'typography':('type_treatment','world_reason','legibility'),
+        'state_feedback':('state_change','visible_cue','meaning'),
+        'safe_areas':('viewport','obstruction_check','result'),
+        'generic_comparison':('substitute','lost_or_changed_cue','reason'),
+    }
+    for key,fields in observations.items():
+        value=design.get(key)
+        require(isinstance(value,dict) and all(detail(value.get(f)) for f in fields)
+                and len({value[f].strip() for f in fields})==len(fields),
+                'interface design review needs concrete '+key+' evidence')
+    require(design.get('design_result')=='world_specific',
+            'generic or reskinned interface cannot pass design review')
+    return errors
+
+
 def check(doc, root):
     """Internal receipt validation only. Only the complete CLI run can issue a pass."""
     errors=[]
@@ -76,13 +196,14 @@ def check(doc, root):
         # A replacement is only documented, never inferred. Human verifies approval.
         if not (isinstance(label,str) and label and evidence(root,policy.get("explicit_user_model_change_evidence"))):
             bad("model","requested model is not Luna 6.0 and explicit user change evidence is absent")
-    if not isinstance(model,str) or not model.strip():
+    if not isinstance(model,str) or not model.strip() or model!=model.strip():
         bad("model","exact model ID not resolved")
     if not evidence(root,policy.get("catalog_evidence")):
         bad("model","model availability evidence absent")
     expected=doc.get("expected_deliverables")
     items=doc.get("deliverables")
-    if not isinstance(expected,list) or not expected or any(not isinstance(x,str) or not x for x in expected):
+    if (not isinstance(expected,list) or not expected or
+            any(not isinstance(x,str) or not x or x!=x.strip() for x in expected)):
         return errors+["registry: expected deliverable list empty or invalid"]
     if len(set(expected))!=len(expected):
         bad("registry","duplicate expected deliverable")
@@ -90,7 +211,8 @@ def check(doc, root):
         return errors+["registry: deliverables must be an array"]
     by_id={}
     for row in items:
-        if not isinstance(row,dict) or not isinstance(row.get("id"),str) or not row["id"]:
+        if (not isinstance(row,dict) or not isinstance(row.get("id"),str)
+                or not row["id"] or row['id']!=row['id'].strip()):
             bad("registry","invalid deliverable");continue
         i=row["id"]
         if i in by_id: bad(i,"duplicate deliverable")
@@ -101,7 +223,10 @@ def check(doc, root):
     artists=set()
     visual_reviewers=set()
     animation_ids=set()
+    interface_ids=set()
+    design_reviewers=set()
     for i,row in by_id.items():
+        world_sha=None
         if row.get("kind") not in KINDS: bad(i,"unknown deliverable kind")
         if row.get("status")!="passed": bad(i,"deliverable not passed")
         sha=row.get("artifact_sha256")
@@ -124,6 +249,21 @@ def check(doc, root):
                     bad(i,"does not match the approved project style book")
                 if receipt["build"] != row["artifact_path"]:
                     bad(i,"art inspection covers another artifact")
+                if row.get('kind') in ('hud','ui'):
+                    surface=row.get('surface_id')
+                    interfaces=receipt.get('quality',{}).get('interface',{})
+                    entry=interfaces.get(surface) if isinstance(interfaces,dict) and isinstance(surface,str) else None
+                    allowed={'hud'} if row['kind']=='hud' else {'menu','screen'}
+                    if (not isinstance(surface,str) or not surface or surface!=surface.strip()
+                            or not isinstance(entry,dict) or entry.get('kind') not in allowed
+                            or not isinstance(entry.get('world_sha256'),str)
+                            or not SHA.fullmatch(entry['world_sha256'])):
+                        bad(i,'surface_id must match a reviewed interface of the correct kind')
+                    elif surface in interface_ids:
+                        bad(i,'interface surface_id already claimed by another deliverable')
+                    else:
+                        interface_ids.add(surface)
+                        world_sha=entry['world_sha256']
                 if row["kind"] == "animation":
                     action = row.get("action_id")
                     actions = receipt.get("quality", {}).get("actions")
@@ -165,6 +305,7 @@ def check(doc, root):
                 bad(i,"missing reviewer run ID")
                 continue
             rid=rid.strip()
+            if rid!=a['reviewer_run_id']: bad(i,'reviewer run ID has surrounding whitespace')
             if rid in seen_reviewers:
                 bad(i,f"reviewer run {rid} reused")
             else:
@@ -186,8 +327,19 @@ def check(doc, root):
         if last.get("observed_real_artifact") is not True: bad(i,"no actual play/asset observation")
         for f in ("isolation_evidence","player_report","observation_evidence","parent_reconciliation"):
             if not evidence(root,last.get(f)): bad(i,f"{f} absent or placeholder")
+        if row.get('kind') in {'ui','hud'}:
+            design_path=safe_file(root,row.get('ui_design_review'))
+            if design_path:
+                try:
+                    design_id=json.loads(design_path.read_text()).get('reviewer')
+                    if isinstance(design_id,str): design_reviewers.add(design_id.strip())
+                except (ValueError, AttributeError, OSError): pass
+            for reason in check_interface_review(root,row,last,doc.get('style_sha256'),world_sha):
+                bad(i,reason)
     if (artists & visual_reviewers) or (seen_reviewers & (artists | visual_reviewers)):
         bad("registry","creator, visual reviewer and blind player roles must be separate")
+    if design_reviewers & (artists | seen_reviewers):
+        bad('registry','interface design reviewers must be separate from creators and blind players')
     done=set(); visiting=set()
     def visit(i):
         if i in visiting:

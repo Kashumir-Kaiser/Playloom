@@ -6,6 +6,28 @@ Set the registry’s `style_sha256` to the approved [style book](../../game-visu
 
 For each `animation` deliverable, set `action_id` to one exact actor action ID from the [motion evidence](../../game-visuals/references/runtime.md#movement), such as `owl-dive`. The production inspection must include that ID in `quality.actions` for this build. A UI-only clip or a different action cannot satisfy the row. Give each animation its own ID across all actors and use it in the approved test and runtime cases.
 
+## HUD and UI review
+
+For every `hud` or `ui` row, add `ui_design_review` to the row and `ui_player_evidence` to the latest attempt. Both point to JSON files under the registry root. The player supplies the evidence before any design reveal. Freeze it and the player report before the informed reviewer evaluates the design. Keep the design review private until the blind session ends.
+
+Set `surface_id` on each row and in its approved execution policy entry to the exact reviewed `quality.interface` ID from the art inspection. A HUD row requires kind `hud`, and a UI row requires `menu` or `screen`. Each surface may be claimed once. Use separate IDs for independently accepted surfaces. The world reference must match that surface’s `world_sha256` and an approved art reference.
+
+The player evidence contains `deliverable_id`, `artifact_sha256`, `reviewer_run_id`, and `player_report_sha256`. Its `first_read` records `elapsed_ms`, `capture`, and specific `scene`, `goal`, `interactive`, `uncertainty`, and `visual_read` observations made before input. Its `steps` array records `elapsed_ms`, `role`, `input`, `before`, `after`, `interpretation`, and `capture` for each actual action. Each capture is an image object with a root-relative `path` and its `sha256`. Captures must decode and have distinct pixels, even when file metadata differs. UI steps must cover `navigate`, `activate`, and `recover`. HUD steps must cover `observe_change` and `alternate` through actual gameplay, including what the changed indicator meant. A failure to discover or operate the interface remains a finding and blocks a pass.
+
+The informed review contains `deliverable_id`, `artifact_sha256`, `style_sha256`, `player_evidence_sha256`, `reviewer`, `status`, `blockers`, and `design_result`. Set `status` to `pass` and `design_result` to `world_specific` only when the observed design supports those conclusions. Bind `world_reference` and `surface_capture` to hashed images or captures using the same path/hash objects. The world reference must match an approved reference digest in the art file. The surface capture must be one of the blind captures. Record these observations as objects with the named fields
+
+| Observation | Fields |
+| --- | --- |
+| `world_motif` | `world_feature`, `interface_feature`, `relationship` |
+| `material_and_form` | `world_material`, `surface_treatment`, `relationship` |
+| `layout` | `placement`, `play_reason` |
+| `typography` | `type_treatment`, `world_reason`, `legibility` |
+| `state_feedback` | `state_change`, `visible_cue`, `meaning` |
+| `safe_areas` | `viewport`, `obstruction_check`, `result` |
+| `generic_comparison` | `substitute`, `lost_or_changed_cue`, `reason` |
+
+Compare the actual screen with the approved world and style book. Explain how its visual language and placement serve play, and what would be lost if a generic panel or recolored stock HUD replaced it. Legibility alone cannot establish a world-specific design. Familiar controls and conventions can remain when they serve the interaction. Judge the evidence against the approved direction and playable context, including viewport edges, overlays, action visibility and text expansion where relevant. The parent verifies capture authenticity, chronology and the substance of each judgment. JSON validation cannot establish visual quality or truth on its own.
+
 Each row includes
 
 - id, kind (feature, asset, animation, ui, hud, technical), required model ID confirmed from actual host catalog for Luna 6.0 (or explicit approved change stored separately).

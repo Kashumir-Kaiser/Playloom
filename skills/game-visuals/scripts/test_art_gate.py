@@ -152,6 +152,7 @@ if sys.stdin.buffer.read(1)!=b'!': raise RuntimeError('completion')
         (self.root/'reference.ppm').write_bytes(b'P6\n64 36\n255\n' + bytes(range(256))*27)
         book=dict(settlement=dict(kind='none'), cameras={'3d':framing}, style='pixel', key='reference.ppm', key_sha256=gate.digest(self.root/'reference.ppm'),
                   palette=dict(light='#FDD590',shadow='#2A3344',accent='#FF8920'))
+        book['interface'] = dict(none='No overlays in this camera study.')
         for k in ('design','scale','edges','materials','lighting','depth','ui_fx'):
             book[k]=k+' concrete art direction fixture'
         book['spatial']=dict(foliage=[],reference=book['key'],sha256=book['key_sha256'],
@@ -195,7 +196,7 @@ if sys.stdin.buffer.read(1)!=b'!': raise RuntimeError('completion')
                 for x in range(0,720,6)]))))
         self.write('art',self.art)
         self.review=dict(reviewer='two',model='gpt-6-luna',fork_turns='none',status='pass',
-                         first_read=dict(light_and_scale='Small figures lit from upper left.',
+                         first_read=dict(interface={},light_and_scale='Small figures lit from upper left.',
                                          weakest_join='Stone posts meet river foam below.',mismatches=[]),
                          observed=dict(spec(),low_poly=False,motion='other'),motion_frames=[0,119],frames=[0,60,119],blockers=[],
                          notes={k:k+' independent synthetic fixture' for k in (*gate.CHECKS,'background','character_scale','animation','foliage_stability','render_treatment')},

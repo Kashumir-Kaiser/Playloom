@@ -15,6 +15,7 @@ import acting
 import settlement
 import shot_camera
 import shot_light
+import interface_gate
 import backdrop
 import board
 import hd2d
@@ -135,6 +136,7 @@ def register(root, axis, ids, table):
     for spec in table.values():
         book=scene.lock(spec, lambda name: local(root,name), register=True)
         take=book.get('spatial',{}).get('takes',{}).get(spec.get('take'))
+        interface_gate.lock(book, spec, lambda name: local(root,name))
         config = direction(book, spec)
         timeline = [(s['id'],s['start'],s['end']) for s in config['shots']] if config else []
         designs.add((book['design'],json.dumps([take,book.get('acting'),book.get('settlement'),timeline],
@@ -282,6 +284,10 @@ def inspect(root, name, production=False, prepare=False):
         need(files[art['effects_on']] != files[art['effects_off']], 'identical HD-2D frames')
         hd2d.compare(local(root,art['clip']), on, off, data['hd2d'])
     evidence = {}
+    ui = interface_gate.inspect(art,book,bind,viewport,data)
+    if ui:
+        evidence['interface'] = ui
+        criteria += ('interface',)
     config = direction(book, spec)
     if config is not None:
         need(all(data[k] == config[k] for k in ('shots','camera_lock'))
@@ -383,6 +389,7 @@ def inspect(root, name, production=False, prepare=False):
         observed = review['observed'].get('low_poly')
         need(type(observed) is bool and (not observed or scene.explicit_low_poly_source(spec.get('low_poly_request'))),
              'review visible faceting against explicit low-poly authorization')
+    interface_gate.review(ui, review)
     scene.review(review['assets'], visible, seen)
     if config is not None:
         settlement.review(evidence['settlement'], review)

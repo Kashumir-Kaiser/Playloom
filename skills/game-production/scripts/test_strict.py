@@ -143,6 +143,16 @@ class StrictChecks(unittest.TestCase):
         self.save()
         self.assertIn('every inventoried function',self.cli()['error'])
 
+    def test_interface_surface_pinned_in_policy(self):
+        rows=self.doc['deliverables']; rows[0].update(kind='hud',surface_id='fuel-gauge')
+        scope=self.policy['deliverables']['switch'];scope.update(kind='hud',surface_id='fuel-gauge')
+        game, trusted=gate.snapshot(self.game),self.policy['files']
+        gate.validate(self.policy,rows,game,trusted)
+        rows[0]['surface_id']='other-gauge'
+        with self.assertRaisesRegex(ValueError,'scope'): gate.validate(self.policy,rows,game,trusted)
+        rows[0]['surface_id']=' fuel-gauge'
+        with self.assertRaisesRegex(ValueError,'surface_id'): gate.validate(self.policy,rows,game,trusted)
+
     def test_animation_action_pinned_in_policy_and_cases(self):
         rows = self.doc['deliverables']
         rows[0].update(kind='animation', action_id='lever-pull')

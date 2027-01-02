@@ -2,6 +2,8 @@
 
 ## Before splitting work
 
+Lock the [interface study and interactions](interface.md) before rendering.
+
 Choose a representative view that shows the actor touching the ground, a prop, midground and distance together. Inspect it at playing size and as a thumbnail. For a menu, use a complete screen. Keep a stable master for each character and material. Give every builder the same image, style book and interaction. Include them when prompting Forge, making models, painting backgrounds or authoring shaders, particles and UI.
 
 Build the smallest complete section first. Put the hero beside a door or other scale reference. Place a prop across their path. Match the outline width, texel or pixel density, shape motifs, shadow direction and material response. Check it in light and shade, in motion and at rest. Expand only after that section works.
@@ -31,6 +33,7 @@ Store the approved image and a JSON file such as `look.json` under the evidence 
   "materials":"Snow breaks in blue steps. Wet stone picks up thin warm reflections.",
   "lighting":"Amber light from upper left. Cool fill and short lower-right shadows.",
   "depth":"Dark framing branches, clear middle values on the path, pale far ridge.",
+  "interface":{"none":"This ford study shows the bell ringing in the world without overlays."},
   "ui_fx":"Repeat the bell motif. Reserve red for the cloak and small action marks."
 }
 ```

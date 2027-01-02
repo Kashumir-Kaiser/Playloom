@@ -89,6 +89,11 @@ def validate(policy, rows, game, trusted):
     declared = {r['id']: {key: r[key] for key in ('kind','dependencies','artifact_path')} for r in rows}
     animation_cases = set()
     for row in rows:
+        if row['kind'] in ('hud','ui'):
+            surface=row.get('surface_id')
+            require(isinstance(surface,str) and surface and surface==surface.strip(),
+                    f"{row['id']}: missing or invalid surface_id")
+            declared[row['id']]['surface_id']=surface
         if row['kind'] == 'animation':
             owner, action = row['id'], row.get('action_id')
             require(isinstance(action, str) and action.strip(), f'{owner}: missing animation action_id')

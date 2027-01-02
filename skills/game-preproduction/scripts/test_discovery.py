@@ -52,6 +52,7 @@ class Discovery(unittest.TestCase):
                                        reference='Reference walk with grounded stop')])))),
                                    ratios=dict(head=.4, hip=.32, shoulders=.29),
                                    reference=book['key'], sha256=book['key_sha256'])
+            book['interface'] = dict(none='No overlays in this camera study.')
             for k in ('design','scale','edges','materials','lighting','depth','ui_fx'):
                 book[k] = k + ' specific art direction fixture'
             (self.root/(style+'.json')).write_text(json.dumps(book))
