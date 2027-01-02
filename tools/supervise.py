@@ -6,6 +6,7 @@ import os
 from pathlib import Path
 import re
 import shlex
+import signal
 import subprocess
 import sys
 import tempfile
@@ -33,6 +34,27 @@ def digest(root):
     return checks.tree_digest(files)
 
 
+def execute(command, timeout, **kw):
+    """Cancel a stalled adapter together with its local process group."""
+    proc = subprocess.Popen(command, start_new_session=True, **kw)
+    try:
+        proc.wait(timeout=timeout)
+    except BaseException:
+        # A timeout is a failed attempt. A user interruption leaves the job unfinished.
+        try:
+            os.killpg(proc.pid, signal.SIGTERM)
+            proc.wait(timeout=2)
+        except (ProcessLookupError, subprocess.TimeoutExpired):
+            pass
+        try:
+            os.killpg(proc.pid, signal.SIGKILL)
+        except ProcessLookupError:
+            pass
+        proc.wait()
+        raise
+    return proc
+
+
 class Job:
     def __init__(self, policy, pin):
         raw = policy.read_bytes()
@@ -52,6 +74,10 @@ class Job:
             require(isinstance(cmd, list) and cmd and all(isinstance(s, str) and s for s in cmd)
                     and Path(cmd[0]).is_absolute() and not Path(cmd[0]).resolve().is_relative_to(self.work),
                     'use external host commands')
+        self.timeouts=p.get('timeout_seconds',dict(verify=3600,repair=3600,publish=3600))
+        require(isinstance(self.timeouts,dict) and self.timeouts.keys()=={'verify','repair','publish'}
+                and all(type(v) is int and 0<v<=86400 for v in self.timeouts.values()),
+                'set finite timeouts for all three commands')
         self.check_plan()
 
     def check_plan(self):
@@ -102,14 +128,14 @@ class Job:
         results, out = runner/'results.json', folder/'output'
         with (folder/'verification.log').open('xb') as log:
             # Only the host runner has access to this fresh results directory.
-            check = subprocess.run([*self.verify, self.work, self.plan, results], cwd=runner,
+            check = execute([*self.verify, self.work, self.plan, results], self.timeouts['verify'], cwd=runner,
                                    stdin=subprocess.DEVNULL, stdout=log, stderr=subprocess.STDOUT)
             require(check.returncode==0, 'approved runner failed')
             require(results.is_file() and not results.is_symlink(), 'missing runner evidence')
             env = dict(os.environ, PLAYLOOM_TREE=self.tree, PLAYLOOM_RELEASE_SHA256=self.plan_sha,
                        PLAYLOOM_CANDIDATE_SHA256=candidate, PLAYLOOM_RESULTS_SHA256=checks.fingerprint(results))
-            proc = subprocess.run([sys.executable, '-I', '-B', ROOT/'tools/release.py',
-                                   self.work, self.plan, results, out], env=env, cwd=folder,
+            proc = execute([sys.executable, '-I', '-B', ROOT/'tools/release.py',
+                                   self.work, self.plan, results, out], self.timeouts['publish'], env=env, cwd=folder,
                                   stdin=subprocess.DEVNULL, stdout=log, stderr=subprocess.STDOUT)
             require(proc.returncode==0 and out.is_dir(), 'native publisher refused comparison')
         require(digest(self.work)==candidate, 'source changed after review')
@@ -129,10 +155,14 @@ class Job:
             if not log.exists():
                 log.touch()
             with (folder/'worker.log').open('xb') as output:
-                proc = subprocess.run([*self.repair, self.work, folder/'repairing.json', log],
-                                      cwd=folder, stdin=subprocess.DEVNULL, stdout=output,
-                                      stderr=subprocess.STDOUT)
-            self.record(folder, 'recheck', worker_exit=proc.returncode)
+                try:
+                    proc = execute([*self.repair, self.work, folder/'repairing.json', log],
+                                   self.timeouts['repair'], cwd=folder, stdin=subprocess.DEVNULL,
+                                   stdout=output, stderr=subprocess.STDOUT)
+                except (OSError, subprocess.TimeoutExpired) as failure:
+                    self.record(folder, 'recheck', error=str(failure))
+                else:
+                    self.record(folder, 'recheck', worker_exit=proc.returncode)
             return False
         return True
 
@@ -190,6 +220,9 @@ def main():
             print('Invalid completion event. Continue verification.', file=sys.stderr)
             return 2
     else:
+        def terminate(signum, frame):
+            raise SystemExit(128+signum)
+        signal.signal(signal.SIGTERM, terminate)
         job = load()
         job.run()
         require(job.accepted(), 'no current receipt')

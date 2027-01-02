@@ -13,6 +13,7 @@ Set up a private directory for one job, a separate writable candidate and an imm
   "plan_sha256": "<approved comparison plan digest>",
   "candidate": "/workers/submission",
   "private": "/host/job-41",
+  "timeout_seconds": {"verify": 3600, "repair": 3600, "publish": 3600},
   "verify": ["/host/run-approved-checks"],
   "repair": ["/host/dispatch-repair"]
 }
@@ -28,6 +29,8 @@ python3 -I -B /trusted/Playloom/tools/supervise.py run /policy/job.json "$POLICY
 ```
 
 The controller always verifies first. A worker's answer, success exit, crash or self-issued approval leads back to verification. A missing result, skipped test or failed native publication dispatches another repair. Each attempt has its own logs. Only a complete, current publisher directory and receipt can finish the job. Send only the directory printed by a successful supervisor exit. Do not forward intermediate stdout, workspaces or failed attempts.
+
+Each adapter defaults to a one-hour deadline. Set all three deadlines in whole seconds from 1 through 86400 to match the job. On timeout the supervisor stops the local process group, records failure and continues verification and repair. Remote dispatchers must propagate cancellation to remote work. A timeout never counts as a successful check.
 
 Run under host process supervision. User cancellation and explicit resource limits suspend work without approval. Stop the process group on cancellation, including any running adapter. Resume with the same command and policy after an authorized interruption. A second concurrent controller cannot take the lock. Invalid configuration, a missing host adapter or lost access requires host repair. A nonzero supervisor exit never authorizes a release. A fresh worker resumes from disk without relying on chat history.
 

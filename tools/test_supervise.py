@@ -1,5 +1,4 @@
 """A failed run survives worker termination, self-approval and process restart."""
-import hashlib
 import json
 from pathlib import Path
 import shlex
@@ -167,3 +166,26 @@ class Continuation(unittest.TestCase):
             proc.communicate(timeout=10)
         self.assertNotEqual(proc.returncode,0)
         self.assertFalse(host.Job(self.policy,self.pin).accepted())
+
+    def test_hung_verifier_and_worker_stay_open_for_repair(self):
+        import time
+        self.config['timeout_seconds']=dict(verify=1,repair=1,publish=10)
+        self.config['verify']=self.config['repair']=[sys.executable,'-I','-c','import time; time.sleep(120)']
+        job=self.load()
+        start=time.monotonic()
+        self.assertFalse(job.step())
+        self.assertLess(time.monotonic()-start,15)
+        state=checks.parse(job.state.read_bytes())
+        folder=self.private/state['attempt']
+        self.assertEqual(state['phase'],'recheck')
+        self.assertIn('timed out',state['error'])
+        self.assertIn('timed out',checks.parse((folder/'repairing.json').read_bytes())['error'])
+        self.assertFalse(job.accepted())
+        self.assertFalse((folder/'output').exists())
+
+    def test_timeout_requires_complete_positive_deadlines(self):
+        for limits in [dict(verify=2),dict(verify=0,repair=4,publish=6),
+                       dict(verify=25,repair=True,publish=6),dict(verify=6,repair=5,publish=86401)]:
+            self.config['timeout_seconds']=limits
+            with self.subTest(limits=limits),self.assertRaisesRegex(ValueError,'timeouts'):
+                self.load()
