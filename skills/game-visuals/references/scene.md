@@ -13,7 +13,12 @@ Store the approved image and a JSON file such as `look.json` under the evidence 
 ```json
 {
   "style":"pixel",
-  "spatial":{"motion":"biped"},
+  "spatial":{"motion":"biped","takes":{"ford":{"hero":"hero","actors":{
+    "hero":{"motion":"biped","actions":[
+      {"id":"approach","kind":"walk","reference":"Ford rehearsal, four footfalls then a stop."},
+      {"id":"ring","kind":"reach","side":0,"target":"bell","reference":"Ford rehearsal, right hand contacts the bell and releases."}
+    ]}
+  }}}},
   "key":"look.png",
   "key_sha256":"replace with the image digest",
   "design":"A red-cloaked courier crosses a snowy ford to light a bell.",
@@ -29,11 +34,11 @@ Store the approved image and a JSON file such as `look.json` under the evidence 
 
 Treat swatches as value and color roles. Let distance, surface and light modify them. Keep the same style book when changing view or format. Record how a pixel cluster translates to a mesh texture or how the scene changes at night. Reopen the art decision before replacing the standard. In production copy the chosen `style_sha256` to the QA registry. If the project already has an approved look, use that book's digest.
 
-For a 2.5D or 3D option, include the [spatial targets](spatial.md) in the same book before registration.
+For every actor, add [action evidence](actions.md). For a 2.5D or 3D option, include the [spatial targets](spatial.md) in the same book before registration.
 
 ## Inventory and observations
 
-In the art file give each visible asset or repeated family a short ID. Split the spark, pedestal, foliage, HUD and character even if one script draws them all. Group animation frames and identical instances. Cover every file in `assets`, the build and any geometry source. A source can occur in several groups. Use roles `actor`, `surface`, `prop`, `scenery`, `sky`, `fx` and `ui`. World scenes need a character, supporting surface and surrounding scenery. Standalone screens need UI. For HD-2D add the actual integer draw layer to each group, ordered back to front.
+In the art file give each visible asset or repeated family a short ID. Split the spark, pedestal, foliage, HUD and character even if one script draws them all. Group animation frames and identical instances. Cover every file in `assets`, the build and any geometry source. A source can occur in several groups. Use roles `actor`, `surface`, `prop`, `scenery`, `sky`, `fx` and `ui`. World scenes need a character, supporting surface and surrounding scenery. An entirely free-floating take may omit the supporting surface. Standalone screens need UI. For HD-2D add the actual integer draw layer to each group, ordered back to front.
 
 ```json
 {

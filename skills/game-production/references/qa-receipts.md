@@ -4,7 +4,10 @@ Copy [qa-registry-template.json](../assets/qa-registry-template.json) into a dis
 
 Set the registry’s `style_sha256` to the approved [style book](../../game-visuals/references/scene.md) digest from discovery or the approved project record. Changing that standard requires approval and fresh inspections. Every feature, visual asset, animation, UI or HUD row requires an `art` path to a [production art file](../../game-visuals/references/evidence.md). Use `technical` for work without a visible surface. The creator, independent art reviewer and blind player must be separate. Keep art reports away from blind players.
 
+For each `animation` deliverable, set `action_id` to one exact actor action ID from the [motion evidence](../../game-visuals/references/runtime.md#movement), such as `owl-dive`. The production inspection must include that ID in `quality.actions` for this build. A UI-only clip or a different action cannot satisfy the row. Give each animation its own ID across all actors and use it in the approved test and runtime cases.
+
 Each row includes
+
 - id, kind (feature, asset, animation, ui, hud, technical), required model ID confirmed from actual host catalog for Luna 6.0 (or explicit approved change stored separately).
 - current artifact SHA-256, human/private acceptance evidence, dependency IDs and disposition.
 - reviewer attempts chronologically (unique reviewer run ID, actual model, explicit no-history spawn parameters, context mode, contamination flag, artifact digest, status, player report file and screenshot/clip/input trace file). Mark the last attempt passed only after parent compared it against private acceptance and reconciled findings. The raw reviewer report is archived unchanged; separate parent reconciliation included.

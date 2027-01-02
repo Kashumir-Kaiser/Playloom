@@ -143,6 +143,27 @@ class StrictChecks(unittest.TestCase):
         self.save()
         self.assertIn('every inventoried function',self.cli()['error'])
 
+    def test_animation_action_pinned_in_policy_and_cases(self):
+        rows = self.doc['deliverables']
+        rows[0].update(kind='animation', action_id='lever-pull')
+        scope = self.policy['deliverables']['switch']
+        scope.update(kind='animation', action_id='lever-pull')
+        game, trusted = gate.snapshot(self.game), self.policy['files']
+        def validate():
+            return gate.validate(self.policy, rows, game, trusted)
+        for job in self.policy['checks'][2:]:
+            with self.assertRaisesRegex(ValueError, job['kind']+' coverage missing approved animation'):
+                validate()
+            job['control']['case'] = 'switch::lever-pull'
+            job['expected'] = {'switch::lever-pull': 1}
+        self.assertEqual(validate(), self.policy['checks'])
+        rows[0]['action_id'] = 'lever-release'
+        with self.assertRaisesRegex(ValueError, 'scope'):
+            validate()
+        del scope['action_id']
+        with self.assertRaisesRegex(ValueError, 'scope'):
+            validate()
+
     def test_no_control_no_pass(self):
         first=self.policy['checks'][0]
         first['control']['args']=first['args']

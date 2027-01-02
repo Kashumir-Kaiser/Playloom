@@ -82,10 +82,10 @@ def depth_check(prop, depth, pixels, name):
     return round(residual,2)
 
 
-def inspect(q, art, plan, bind, visible, clip):
+def inspect(q, art, plan, bind, visible, clip, *, weightless=False):
     actor,ground = q['actor'],q['surface']
     roles = {key:group['role'] for key,group in art['inventory'].items()}
-    need(roles[actor]=='actor' and roles[ground]=='surface', 'light the hero and a supporting surface')
+    need(roles[actor]=='actor' and (roles[ground]=='surface' or weightless and roles[ground]=='scenery'), 'light the hero and a supporting surface')
     props = q['props']
     need(isinstance(props,dict) and set(props)==set(plan['props'])=={k for k in roles if roles[k]=='prop'},
          'prove every locked solid prop')

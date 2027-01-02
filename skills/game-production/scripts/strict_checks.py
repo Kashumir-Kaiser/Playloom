@@ -87,7 +87,14 @@ def validate(policy, rows, game, trusted):
     require(type(policy['version']) is int and policy['version'] == 1, 'unsupported check policy')
     require(policy['files'] == trusted, 'verification files changed or missing')
     declared = {r['id']: {key: r[key] for key in ('kind','dependencies','artifact_path')} for r in rows}
-    require(policy['deliverables'] == declared, 'scope, dependency or artifact substitution')
+    animation_cases = set()
+    for row in rows:
+        if row['kind'] == 'animation':
+            owner, action = row['id'], row.get('action_id')
+            require(isinstance(action, str) and action.strip(), f'{owner}: missing animation action_id')
+            declared[owner]['action_id'] = action
+            animation_cases.add(f'{owner}::{action}')
+    require(policy['deliverables'] == declared, 'scope, action, dependency or artifact substitution')
     checks = policy['checks']
     require(isinstance(checks, list) and checks, 'no required checks')
     seen = {'inventory':set(), 'proof':set(), 'test':set(), 'runtime':set(), 'benchmark':set()}
@@ -125,6 +132,7 @@ def validate(policy, rows, game, trusted):
     require(seen['inventory'] and seen['inventory'] == seen['proof'], 'prove every inventoried function exactly once')
     for kind in ('test','runtime'):
         require({s.partition('::')[0] for s in seen[kind]} == set(declared), f'{kind} coverage incomplete')
+        require(animation_cases <= seen[kind], f'{kind} coverage missing approved animation action')
     return checks
 
 

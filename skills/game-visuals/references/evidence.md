@@ -15,20 +15,20 @@ Prepare the [style book and scene image](scene.md) first. Pass a JSON object key
 }
 ```
 
-Copy the registered brief including the computed `style_sha256` into `intent`. Keep the base art direction fixed during a rendering comparison. The HD-2D treatment has its own profile. Label any necessary camera differences. Compare cameras within one geometry and style, with kind equal to view. For art comparisons use the style as kind and hold camera and geometry fixed.
+Copy the registered brief including the selected `take` for actors and computed `style_sha256` into `intent`. Keep the base art direction fixed during a rendering comparison. The HD-2D treatment has its own profile. Label any necessary camera differences. Compare cameras within one geometry and style, with kind equal to view. For art comparisons use the style as kind and hold camera and geometry fixed.
 
 ## One art file per option
 
 ```json
 {
   "stage":"demo","author":"actual-builder-run-id","placeholders":false,
-  "intent":{"style_sha256":"digest from registered brief","kind":"2d","format":"2d","projection":"orthographic","view":"side","style":"pixel","stylebook":"look.json"},
+  "intent":{"take":"ford","style_sha256":"digest from registered brief","kind":"2d","format":"2d","projection":"orthographic","view":"side","style":"pixel","stylebook":"look.json"},
   "approval":{"status":"approved","source":"director:discovery sample","sha256":["sha256 of each reference"]},
   "references":["look.png","exports/master/source.png","exports/map/background.png"],
   "forge":"exports/forge.json",
   "assets":["A/game.js","A/background.png","A/sheet-1.png","A/sheet-2.png","A/sheet-3.png","A/sheet-4.png"],
   "build":"A/game.html","clip":"A/demo.mp4","camera":"A/camera.json",
-  "anatomy":"A/pose.json","driver":"A/bench.cjs",
+  "traces":{"hero":"A/pose.json"},"driver":"A/bench.cjs",
   "profile":"A/measurements.json","replay":"A/replay.js","review":"A/review.json"
 }
 ```
@@ -70,7 +70,7 @@ python3 "$V" prepare planning A/art.json --board planning/A/inspection.html
 python3 "$V" check planning A/art.json
 ```
 
-Use a new board filename for each revision. Save the [clip-only first read and per-asset findings](scene.md#inventory-and-observations). The reviewer writes `review.json` with the actual `reviewer` run ID, `model` set to `gpt-6-luna`, `fork_turns` set to `none`, exact `snapshot`, `status` of `pass` or `fail`, `blockers` array, and `observed` object with independently identified `format`, `projection` and `view`. List inspected sample numbers under `frames` including frame zero, a sample at 1–3 seconds and the last sample during the fourth second for demos. Record one specific finding per key in `notes` and address every warning under `warning_resolution`.
+Use a new board filename for each revision. For actors save the [blind action read and weight checks](actions.md#review). Save the [clip-only first read and per-asset findings](scene.md#inventory-and-observations). The reviewer writes `review.json` with the actual `reviewer` run ID, `model` set to `gpt-6-luna`, `fork_turns` set to `none`, exact `snapshot`, `status` of `pass` or `fail`, `blockers` array, and `observed` object with independently identified `format`, `projection` and `view`. List inspected sample numbers under `frames` including frame zero, a sample at 1–3 seconds and the last sample during the fourth second for demos. Record one specific finding per key in `notes` and address every warning under `warning_resolution`.
 
 | Key | Required observation |
 | --- | --- |

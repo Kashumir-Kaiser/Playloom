@@ -14,7 +14,7 @@ The template is illustrative, adapt to the core mechanic. Record a separate 4.0s
 
 ## Art and perspective
 
-Use [game-visuals](../../game-visuals/SKILL.md) for every option. Register the intended view and [scene reference](../../game-visuals/references/scene.md) before asset work. Inspect every asset in context and check the full motion clip yourself. Run the [pinned Forge tools](../../game-visuals/references/forge.md) for sprites and raster environments. Follow the [rendering checks](../../game-visuals/references/rendering.md) for every format. A fresh independent Luna reviewer must identify the view from footage, inspect the actual runtime and reconcile warnings. Reject unresolved defects. Archive failures, recapture and rerun with a new reviewer.
+Use [game-visuals](../../game-visuals/SKILL.md) for every option. For actors register the same [actions and supports](../../game-visuals/references/actions.md) across the comparison. Register the intended view and [scene reference](../../game-visuals/references/scene.md) before asset work. Inspect every asset in context and check the full motion clip yourself. Run the [pinned Forge tools](../../game-visuals/references/forge.md) for sprites and raster environments. Follow the [rendering checks](../../game-visuals/references/rendering.md) for every format. A fresh independent Luna reviewer must identify the view from footage, inspect the actual runtime and reconcile warnings. Reject unresolved defects. Archive failures, recapture and rerun with a new reviewer.
 
 ## Capture procedure
 

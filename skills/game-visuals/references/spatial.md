@@ -1,6 +1,6 @@
 # Lighting, scale and motion in mesh worlds
 
-Lock the relevant fields under `spatial` in the shared style book before registration. Include both sets when comparing 2.5D and 3D. Pick ratios from the approved character image. The values below illustrate a single character.
+Lock the relevant fields under `spatial` in the shared style book before registration. Include both sets when comparing 2.5D and 3D. Pick ratios from the approved character image. Merge these example fields beside the [required takes](actions.md#register) for a single character.
 
 ```json
 {
@@ -17,7 +17,7 @@ Point each art file's `quality` at a JSON file under the evidence root. Use actu
 
 ## 2.5D
 
-Shape the sprite's lighting with normals, painted light masks or directional ramps. Keep its ambient color separate. Use the set's key direction, fill, contact shadows, fog and exposure. Give a close solid landmark actual sides, silhouette changes, occlusion and a grounded base. Keep flat impostors in the distance. A sign painted on a wall belongs to that surface. Mark all close solid props in `props`, or use an empty list when absent.
+In a completely weightless take, `surface` may identify lit scenery for the receiver test. Shape the sprite's lighting with normals, painted light masks or directional ramps. Keep its ambient color separate. Use the set's key direction, fill, contact shadows, fog and exposure. Give a close solid landmark actual sides, silhouette changes, occlusion and a grounded base. Keep flat impostors in the distance. A sign painted on a wall belongs to that surface. Mark all close solid props in `props`, or use an empty list when absent.
 
 ```json
 {
@@ -43,8 +43,7 @@ Shape the sprite's lighting with normals, painted light masks or directional ram
 Confirm the requested rendering treatment. With no choice yet, use the approved scene's materials and smooth silhouettes for the dimensional comparison. Low-poly requires an explicit user request. Check both character and environment for unintended facets. Distinguish intentional cel bands from triangle edges.
 
 - Include `reference` in the approved images. Set `actor`, world `height`, measured `ratios` and `neutral` (front model render) in the quality file. For bipeds record `neutral_px` with top-origin Y values for `crown`, `chin`, `hip`, `sole` and X values for shoulder edges `left`, `right`. Measure head height, hip height above sole and shoulder width relative to standing height. Stay within 20% of each target and 0.05 of height. Inspect foreshortening and limb lengths in motion.
-- Log one `motion` row per frame. Use world XYZ with Y up. Include `frame`, `root`, two `feet` sole positions, two `hands`, two `ground` heights and two boolean `plant` flags in consistent order. Optional `support` is moving platform translation. Fit cadence to distance, show a moving stance for each foot over at least three frames, and swing both arms. During stance the sole must remain within 2.5% of height vertically and 5.5% from its first contact. Inspect toe roll and sliding at the stop.
-- Record `"action":{"start":70,"peak":88,"end":112}` for actual anticipation, contact and recovery. Check the target, hand or tool, effect timing and follow-through. For another body plan lock `motion: "other"`, describe `rig`, specify at least two relevant ratios and trace at least two articulated `joints` instead of biped limbs.
+- Use the [same per-actor trace](actions.md) in every format. For a primary 3D biped the quality file covers shape and foliage. The actor trace covers motion. A fixed camera can show a stationary action. Preserve the separate background probes and moving foliage evidence where applicable.
 - Lock representative foliage IDs. If there is none, use empty lists and verify absence in review. Use stable geometry, filtered cutouts and coverage-preserving mipmaps where applicable. Avoid frame-random coverage. Check silhouettes, wind and level changes while approaching and turning.
 - Log `foliage` entries such as `{"id":"maple","method":"Depth-tested crown landmark with filtered alpha","points":[[30,340,112],[31,342,113]]}`. Extend each track to 14–60 consecutive frames including a camera sample. Coordinates are decoded frame, screen X and Y in pixels. Select at least two distinct visible patches by distance and coverage **before** measuring noise. Include near and far detail when present. Each must move at least six pixels. The gate measures abrupt shifts in mean and contrast within a moving 9×9 patch. Inspect other plants and the full sequence for missed flicker.
 

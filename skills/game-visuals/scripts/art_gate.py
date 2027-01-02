@@ -6,7 +6,7 @@ import math
 import subprocess
 from pathlib import Path
 
-import anatomy
+import performance
 import memory_gate
 import backdrop
 import board
@@ -22,7 +22,7 @@ LAYOUT = {'2d': ('sprite', 'layers'), '2.5d': ('sprite', 'mesh'),
           hd2d.PROFILE: ('sprite', 'layers'), '3d': ('mesh', 'mesh')}
 CHECKS = ('silhouette', 'style', 'perspective', 'occlusion', 'contact', 'motion',
           'readability', 'finish')
-ERRORS = (KeyError, ValueError, TypeError, AttributeError, OSError, RuntimeError, OverflowError)
+ERRORS = (IndexError, ArithmeticError, KeyError, ValueError, TypeError, AttributeError, OSError, RuntimeError)
 
 
 def need(ok, reason):
@@ -79,18 +79,22 @@ def briefs(axis, ids, table):
         fixed = ('style', 'style_sha256')
         if axis == 'camera':
             fixed += ('format',)
+    need(len({s.get('take') for s in table.values()})==1,'compare the same motion take')
     for name in fixed:
         need(len({s[name] for s in table.values()}) == 1, 'keep the same ' + name)
 
 
 def register(root, axis, ids, table):
-    designs = {scene.lock(spec, lambda name: local(root, name), register=True)['design']
-               for spec in table.values()}
-    need(len(designs) == 1, 'compare the same scene and subject')
+    designs=set()
+    for spec in table.values():
+        book=scene.lock(spec, lambda name: local(root,name), register=True)
+        take=book.get('spatial',{}).get('takes',{}).get(spec.get('take'))
+        designs.add((book['design'],json.dumps(take,sort_keys=True)))
+    need(len(designs)==1,'compare the same scene, actors and actions')
     briefs(axis, ids, table)
 
 
-def camera(spec, data):
+def camera(spec, data, *, articulated=False):
     intent(spec)
     fmt, view, proj = spec['format'], spec['view'], spec['projection']
     need((data['format'], data['projection']) == (fmt, proj), 'wrong runtime projection or format')
@@ -146,7 +150,7 @@ def camera(spec, data):
             need(math.dist(row['camera'], row['hero']) <= .05, 'use the eye socket as first-person origin')
         if view == 'third-person':
             need(math.dist(row['camera'], row['hero']) > 0, 'third-person camera coincides with actor')
-    if view != 'screen':
+    if view != 'screen' and not articulated:
         need(any(len({tuple(row[key]) for row in rows}) > 1 for key in ('hero','camera')),
              'missing movement probe')
 
@@ -241,7 +245,8 @@ def inspect(root, name, production=False, prepare=False):
     need(set(approval['sha256']) == refs, 'master changed since approval')
     assets = {files[x] for x in art['assets']}
     data = read(local(root, art['camera']))
-    camera(spec, data)
+    actors = {k for k,g in art['inventory'].items() if g['role']=='actor'}
+    camera(spec, data, articulated=bool(actors))
     sprite = data['actor'] == 'sprite'
     if data['actor'] in ('vector','ui'):
         need(text(art['source_credit'], 8), 'missing vector/UI provenance')
@@ -259,7 +264,12 @@ def inspect(root, name, production=False, prepare=False):
     landmarks = backdrop.validate(spec, data) if data['world'] == 'mesh' else set()
     book = scene.lock(spec, bind)
     need(book['key'] in art['references'], 'scene reference outside approved set')
-    visible = scene.inventory(art, data, landmarks)
+    weightless=False
+    if actors:
+        rigs=book['spatial']['takes'][spec['take']]['actors']
+        weightless=all((performance.carrier(s) or s)['kind']=='zero_g'
+                       for rig in rigs.values() for s in rig['actions'])
+    visible = scene.inventory(art,data,landmarks,weightless=weightless)
     count, viewport = scene.media(local(root, art['clip']), files[art['clip']])
     need(data['samples'][0]['frame'] == 0 and data['samples'][-1]['frame'] < count,
          'camera samples must start at zero and exist in the clip')
@@ -278,24 +288,23 @@ def inspect(root, name, production=False, prepare=False):
         try:
             if spec['format']=='2.5d':
                 criteria += ('sprite_shading','prop_volume')
-                evidence = hybrid.inspect(quality,art,book['spatial'],bind,visible,clip)
+                evidence = hybrid.inspect(quality,art,book['spatial'],bind,visible,clip,weightless=weightless)
             else:
                 criteria += ('character_scale','animation','foliage_stability','render_treatment')
                 evidence = character.inspect(quality,art,book['spatial'],bind,data,visible,clip,count,viewport)
         except subprocess.SubprocessError as exc:
             raise ValueError('cannot decode spatial evidence') from exc
-    if any(group['role']=='actor' for group in art['inventory'].values()):
+    if actors:
         plan = book['spatial']
-        if plan['motion']=='biped':
+        take = plan['takes'][spec['take']]
+        need(set(art['traces'])==actors,'cover every registered actor')
+        if any(rig['motion']=='biped' for rig in take['actors'].values()):
             criteria += ('anatomy',)
-            trace = read(bind(art['anatomy']))
-            need(trace['clip_sha256']==files[art['clip']] and trace['build_sha256']==files[art['build']],
-                 'anatomy trace belongs to different footage or build')
-            evidence.update(anatomy.check(trace, count, data))
-            evidence['contacts'] = anatomy.visible_contacts(trace, viewport, bind)
-        elif spec['format']!='3d':
-            # Mechanical and non-human actors still need tracked motion and a visible action.
-            evidence['action'] = character.motion(read(bind(art['rig_trace'])), plan, data, count)
+        if spec['format']=='3d':
+            need(quality['actor']==take['hero'],'quality and primary rig differ')
+            if plan['motion']=='other':
+                need(art['traces'][take['hero']]==art['quality'],'use the inspected 3D rig trace')
+        evidence['actions']=performance.inspect(plan,art,data,files,bind,count,viewport)
     if not production:
         memory = memory_gate.inspect(profile, local(root,art['clip']), files[art['clip']],
                                      memory_gate.revision(art,files), count, viewport)
@@ -328,8 +337,9 @@ def inspect(root, name, production=False, prepare=False):
     seen = set(review['frames'])
     need(all(type(i) is int for i in seen) and seen <= sampled and len(seen) >= 3 and max(seen) == max(sampled)
          and min(seen) == min(sampled), 'review first, action and outcome samples')
-    need(review.get('motion_frames')==[0,count-1], 'review the full animation, including stop and recovery')
-    if any(group['role']=='actor' for group in art['inventory'].values()):
+    need(review.get('motion_frames')==[0,count-1] and all(type(i) is int for i in review['motion_frames']), 'review the full animation, including stop and recovery')
+    if actors:
+        performance.review(evidence['actions'],review)
         need(review['observed'].get('motion')==book['spatial']['motion'],
              'independent observer must identify the same rig')
     if spec['format']=='2.5d':

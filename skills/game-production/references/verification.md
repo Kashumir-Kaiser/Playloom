@@ -26,7 +26,7 @@ Use a separate directory containing one JSON policy and the independently review
 
 - `version` is 1. This is separate from [registry schema 2](qa-receipts.md).
 - `files` maps **every other file** in that directory to its SHA-256. Include drivers, tests, expected data, configurations and control mutations. Use relative POSIX paths. Pin the system toolchain and environment independently.
-- `deliverables` maps each accepted ID to its exact `kind`, `artifact_path` and ordered `dependencies`. Match the entire approved inventory.
+- `deliverables` maps each accepted ID to its exact `kind`, `artifact_path` and ordered `dependencies`. For `animation` rows also pin the exact `action_id` from the registry. Match the entire approved inventory.
 - `checks` is an ordered array of jobs. Each has exactly `id`, `kind`, `driver`, `args`, `timeout` in positive whole seconds, `expected` and `control`. Use unique alphanumeric IDs with optional internal underscores or dashes. Each argument vector is a list of strings. The driver is a pinned relative Python file.
 
 `expected` maps exact case names to independently specified JSON observations. Use the following kinds.
@@ -38,6 +38,8 @@ Use a separate directory containing one JSON policy and the independently review
 | test | At least one `deliverable::case` per ID. Include every required test and parameter combination. |
 | runtime | At least one `deliverable::case` per ID using the actual artifact, target and intended public interaction. |
 | benchmark | Required in the approved policy for performance claims. Validate raw runs against locked budgets and equivalence. Report deterministic decisions and keep the measurements. |
+
+For each animation, include the exact case `deliverable::action_id` in both `test` and `runtime`. For example, `ANIM-007::owl-dive` can check timing and pose transitions in the test driver and the resulting movement in the captured replay. Retain additional cases for edge conditions.
 
 Example job for a sequence of hits in a project with an approved `combat` deliverable
 

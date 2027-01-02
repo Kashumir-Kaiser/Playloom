@@ -8,8 +8,10 @@ from qa_gate import check
 
 class Gate(unittest.TestCase):
     def setUp(self):
+        self.visual_evidence={}
         self.inspect=patch('qa_gate.art_gate.inspect', side_effect=lambda root,name,production:
-                           dict(author="creator",intent=dict(style_sha256="a"*64),reviewer="art-"+name,build=name+".bin"))
+                           dict(author="creator",intent=dict(style_sha256="a"*64),reviewer="art-"+name,
+                                build=name+".bin",**self.visual_evidence.get(name,{})))
         self.inspect.start()
         self.addCleanup(self.inspect.stop)
         self.t=tempfile.TemporaryDirectory()
@@ -49,6 +51,31 @@ class Gate(unittest.TestCase):
     def test_art_required(self):
         del self.row()["art"]
         self.expect_issue("visual inspection blocked")
+
+    def test_animation_matches_reviewed_action(self):
+        row = self.row(1)
+        row.update(kind="animation", action_id="owl-dive")
+        self.expect_issue("reviewed actor action")
+        evidence = self.visual_evidence[row["art"]] = {"quality": {}}
+        for actions in (["owl-dive"], {}, {"owl-land": [2, 5, 9]}):
+            with self.subTest(actions=actions):
+                evidence["quality"]["actions"] = actions
+                self.expect_issue("reviewed actor action")
+        evidence["quality"]["actions"] = {"owl-dive": [2, 5, 9]}
+        self.assertEqual(self.issues(), [])
+        del row["action_id"]
+        self.expect_issue("action_id")
+        for action in (True, [], "", " owl-dive"):
+            with self.subTest(action=action):
+                row["action_id"] = action
+                self.expect_issue("action_id")
+
+    def test_animation_cannot_claim_another_deliverables_action(self):
+        for row in self.doc["deliverables"]:
+            row.update(kind="animation", action_id="hero-vault")
+            self.visual_evidence[row["art"]] = {"quality": {"actions": {"hero-vault": [3, 8, 12]}}}
+        self.expect_issue("already claimed")
+
     def test_blind_cannot_review_art(self):
         self.last()["reviewer_run_id"]="art-HUD-1"
         self.expect_issue("roles must be separate")

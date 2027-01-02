@@ -117,6 +117,13 @@ def lock(spec, resolve, register=False):
     need(digest(image) == book['key_sha256'], 'scene reference changed')
     check_image(image, book['key_sha256'])
     spatial_lock(spec,book,resolve)
+    if 'spatial' in book:
+        import performance
+        performance.lock(book['spatial'])
+        takes=book['spatial']['takes']
+        if register and len(takes)==1:
+            spec.setdefault('take',next(iter(takes)))
+        need(spec.get('take') in takes,'select a locked motion take')
     return book
 
 
@@ -146,7 +153,7 @@ def contains(bounds, x, y):
     return left <= x <= left+w and top <= y <= top+h
 
 
-def inventory(art, data, landmarks):
+def inventory(art, data, landmarks, *, weightless=False):
     groups = art['inventory']
     need(isinstance(groups,dict) and groups, 'missing visual inventory')
     roles, sources = {}, set()
@@ -165,7 +172,7 @@ def inventory(art, data, landmarks):
     if art['intent']['view'] == 'screen':
         need('ui' in roles.values(), 'missing interface')
     else:
-        need({'actor','surface','scenery'} <= set(roles.values()),
+        need({'actor','scenery'} <= set(roles.values()) and (weightless or 'surface' in roles.values()),
              'separate character, supporting surface and environment')
     finite = {k for k,r in roles.items() if r in ('surface','prop','scenery')}
     if data['format'] == 'hd-2d':

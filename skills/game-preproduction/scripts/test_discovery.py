@@ -33,6 +33,9 @@ class Discovery(unittest.TestCase):
             book = dict(style=style, key='scene.ppm', key_sha256=plan_gate.file_hash(self.root, image.name),
                         palette=dict(light='#ffc552', shadow='#331a63', accent='#fc5500'))
             book['spatial'] = dict(props=[], foliage=[], motion='biped',
+                                   takes=dict(approach=dict(hero='hero',actors=dict(hero=dict(
+                                       motion='biped',actions=[dict(id='step',kind='walk',
+                                       reference='Reference walk with grounded stop')])))),
                                    ratios=dict(head=.4, hip=.32, shoulders=.29),
                                    reference=book['key'], sha256=book['key_sha256'])
             for k in ('design','scale','edges','materials','lighting','depth','ui_fx'):

@@ -25,6 +25,8 @@ python3 -m pip install -r .playloom/forge/requirements.txt
 
 The [runtime checks](skills/game-visuals/references/runtime.md) require matched memory runs and per-frame character movement evidence in 2D, HD-2D, 2.5D and 3D. The bundled memory probe supports single-process Linux renderers. Recollect old evidence before comparing builds.
 
+[Animation checks](skills/game-visuals/references/actions.md) cover each actor from preparation through recovery. [Riding and free flight](skills/game-visuals/references/carriers.md) use the rider’s actual support. [Research notes](skills/game-visuals/references/motion-sources.md) explain the physics and the limits of the tests. Existing actor previews need new style-book takes, traces and reviews. Production animation rows now pin an action ID.
+
 ## Start a new Codex session
 
 > Use $game-preproduction to plan a cave exploration game. Compare two ways to warn players that their lantern is running low. Stop for approval.

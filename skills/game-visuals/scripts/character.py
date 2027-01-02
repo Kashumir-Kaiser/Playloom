@@ -107,6 +107,12 @@ def motion(q, plan, data, count):
     if biped:
         need(all(span(p[:start])>.08*h for p in paths), 'missing arm motion during approach')
     else:
+        need(any(math.dist(a,b)>.01*h for a,b in zip(paths[0],paths[1])),
+             'duplicate rig landmarks')
+        need(any(all(sum(math.dist(a,b)>.001*h for a,b in zip(q,q[1:]))>=2
+                     for q in (p[start:peak+1],p[peak:end+1]))
+                 and math.dist(p[start],p[peak])>.06*h and math.dist(p[peak],p[end])>.045*h
+                 for p in paths), 'one-frame articulation')
         need(all(math.dist(a,b)<.4*h for p in paths for a,b in zip(p,p[1:])), 'rig discontinuity')
     return [start,peak,end]
 
@@ -185,6 +191,6 @@ def inspect(q, art, plan, bind, data, visible, clip, count, size):
     if plan['motion']=='biped':
         observed=measure_neutral(neutral,q)
         proportions({k:plan['ratios'][k] for k in observed},observed)
-    beats=motion(q,plan,data,count)
+    # All formats consume the same per-actor trace in performance.inspect.
     scores=foliage(q,plan,roles,visible,count,clip,size)
-    return dict(action=beats,foliage_luma_error=scores)
+    return dict(foliage_luma_error=scores)

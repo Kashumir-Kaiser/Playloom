@@ -148,17 +148,23 @@ if sys.stdin.buffer.read(1)!=b'!': raise RuntimeError('completion')
             book[k]=k+' concrete art direction fixture'
         book['spatial']=dict(foliage=[],reference=book['key'],sha256=book['key_sha256'],
                              motion='other',rig='hinged gates on a pivot',ratios=dict(width=.3,arm=.5))
+        spec_action=dict(id='open',kind='articulation',reference='Iron hinge fixture raises and closes')
+        book['spatial']['takes']={'gate':dict(hero='hero',actors=dict(hero=dict(
+            motion='other',rig='hinged gates on a pivot',actions=[spec_action])))}
         (self.root/'rig.ppm').write_bytes(b'P6\n64 36\n255\n'+bytes(reversed(range(256)))*27)
-        self.write('quality',dict(actor='hero',height=1,neutral='rig.ppm',foliage=[],
-            action=dict(start=30,peak=60,end=90),ratios=book['spatial']['ratios'],
+        self.write('quality',dict(actor='hero',height=1,
+            beats=[dict(id='open',start=0,peak=60,end=119)],
+            **{k+'_sha256':gate.digest(self.root/n) for k,n in
+               [('build','game'),('clip','video'),('replay','input')]},neutral='rig.ppm',foliage=[],
+            action=dict(start=0,peak=60,end=119),ratios=book['spatial']['ratios'],
             motion=[dict(frame=f,root=[0,0,-1],joints=[[min(f,120-f)/100,0,-1],[0,0,0]]) for f in range(120)]))
         self.write('book',book)
-        self.art=dict(quality='quality',stage='demo',author='one',intent=spec(),camera='camera',clip='video',
+        self.art=dict(traces=dict(hero='quality'),quality='quality',stage='demo',author='one',intent=spec(),camera='camera',clip='video',
                       build='game',geometry_source='model',assets=['asset'],references=['master'],
                       review='review',raster=False,source_credit='original model',replay='input',profile='profile',placeholders=False,
                       approval=dict(source='director:test',status='approved',
                                     sha256=[gate.digest(self.root/'master')]))
-        self.art['intent'].update(stylebook='book',style_sha256=gate.digest(self.root/'book'))
+        self.art['intent'].update(take='gate',stylebook='book',style_sha256=gate.digest(self.root/'book'))
         self.art['references'].append(book['key'])
         self.art['approval']['sha256'].append(book['key_sha256'])
         self.art['inventory']={k:dict(role=role,sources=[source]) for k,role,source in
@@ -177,6 +183,9 @@ if sys.stdin.buffer.read(1)!=b'!': raise RuntimeError('completion')
                          notes={k:k+' independent synthetic fixture' for k in (*gate.CHECKS,'background','character_scale','animation','foliage_stability','render_treatment')},
                          assets={k:dict(frame=60,fit='pass',appearance=k+' synthetic appearance fixture',
                                         integration=k+' synthetic integration fixture') for k in self.art['inventory']})
+        self.review['first_read']['actions']=[dict(kind='articulation',observation='A hinged panel rises then returns')]
+        self.review['actions']=dict(open=dict(read=0,frames=[0,60,119],fit='pass',
+            weight='The panel slows under its own load',continuity='The hinge remains fixed through the swing'))
         self.freeze()
 
     def write(self,name,data):
@@ -188,6 +197,26 @@ if sys.stdin.buffer.read(1)!=b'!': raise RuntimeError('completion')
 
     def test_approved(self):
         self.assertEqual(gate.inspect(self.root,'art')['reviewer'],'two')
+
+    def test_action_review_is_specific(self):
+        for key,v in [('frames',[0,55,119]),('read',False),('fit','fail'),('weight','ok')]:
+            self.write('review',dict(self.review,actions={'open':dict(self.review['actions']['open'],**{key:v})}))
+            with self.assertRaises(ValueError):
+                gate.inspect(self.root,'art')
+        self.review['first_read']['actions'][0]['kind']='run'
+        self.write('review',self.review)
+        with self.assertRaisesRegex(ValueError,'action mismatch'):
+            gate.inspect(self.root,'art')
+
+    def test_missing_actor_or_wrong_replay(self):
+        self.write('art',dict(self.art,traces={}))
+        with self.assertRaisesRegex(ValueError,'every registered actor'):
+            self.freeze()
+        self.write('art',self.art)
+        trace=gate.read(self.root/'quality')
+        self.write('quality',dict(trace,replay_sha256='a'*64))
+        with self.assertRaisesRegex(ValueError,'wrong actor'):
+            self.freeze()
 
     def test_reject_unapproved_facets_and_partial_motion_review(self):
         for change in (dict(observed=dict(spec(),low_poly=True,motion='other')),dict(motion_frames=[0,60])):

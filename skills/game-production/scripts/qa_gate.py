@@ -100,6 +100,7 @@ def check(doc, root):
     seen_reviewers=set()
     artists=set()
     visual_reviewers=set()
+    animation_ids=set()
     for i,row in by_id.items():
         if row.get("kind") not in KINDS: bad(i,"unknown deliverable kind")
         if row.get("status")!="passed": bad(i,"deliverable not passed")
@@ -123,6 +124,16 @@ def check(doc, root):
                     bad(i,"does not match the approved project style book")
                 if receipt["build"] != row["artifact_path"]:
                     bad(i,"art inspection covers another artifact")
+                if row["kind"] == "animation":
+                    action = row.get("action_id")
+                    actions = receipt.get("quality", {}).get("actions")
+                    if (not isinstance(action, str) or not action or action != action.strip()
+                            or not isinstance(actions, dict) or action not in actions):
+                        bad(i,"animation action_id must match a reviewed actor action")
+                    elif action in animation_ids:
+                        bad(i,"animation action_id already claimed by another deliverable")
+                    else:
+                        animation_ids.add(action)
                 if receipt["reviewer"] in visual_reviewers:
                     bad(i,"visual reviewer reused")
                 artists.add(receipt["author"])
