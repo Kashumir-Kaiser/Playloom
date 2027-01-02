@@ -110,6 +110,23 @@ class Gate(unittest.TestCase):
         self.visual_evidence[self.row()['art']]['quality']['interface'][self.row()['surface_id']]['world_sha256']='0'*64
         self.expect_issue('approved world reference')
 
+    def test_feature_cannot_hide_a_menu_from_the_review_queue(self):
+        surface=self.row()['surface_id']
+        observed=self.visual_evidence[self.row()['art']]['quality']['interface']
+        shared={surface:dict(observed[surface])}
+        self.visual_evidence[self.row(1)['art']]={'quality':{'interface':shared}}
+        self.assertEqual(self.issues(),[])
+        shared['journal']=dict(shared[surface],kind='menu')
+        self.expect_issue('menu journal lacks its own interface review')
+        del shared['journal']
+        shared[surface]['world_sha256']='b'*64
+        self.expect_issue('lacks its own interface review')
+
+    def test_relabelling_the_only_hud_as_a_feature_is_rejected(self):
+        self.row()['kind']='feature'
+        del self.row()['surface_id']
+        self.expect_issue('hud HUD-1-surface lacks its own interface review')
+
     def test_surface_cannot_be_claimed_twice(self):
         self.row(1)['kind']='hud';self.interface_fixture(1)
         surface=self.row()['surface_id']

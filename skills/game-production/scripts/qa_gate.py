@@ -224,6 +224,8 @@ def check(doc, root):
     visual_reviewers=set()
     animation_ids=set()
     interface_ids=set()
+    visible_surfaces=set()
+    reviewed_surfaces=set()
     design_reviewers=set()
     for i,row in by_id.items():
         world_sha=None
@@ -249,10 +251,13 @@ def check(doc, root):
                     bad(i,"does not match the approved project style book")
                 if receipt["build"] != row["artifact_path"]:
                     bad(i,"art inspection covers another artifact")
+                # A feature recording can reveal a menu omitted from the registry.
+                interfaces=receipt.get('quality',{}).get('interface',{})
+                for surface, entry in interfaces.items():
+                    visible_surfaces.add((surface,entry['kind'],entry['world_sha256']))
                 if row.get('kind') in ('hud','ui'):
                     surface=row.get('surface_id')
-                    interfaces=receipt.get('quality',{}).get('interface',{})
-                    entry=interfaces.get(surface) if isinstance(interfaces,dict) and isinstance(surface,str) else None
+                    entry=interfaces.get(surface) if isinstance(surface,str) else None
                     allowed={'hud'} if row['kind']=='hud' else {'menu','screen'}
                     if (not isinstance(surface,str) or not surface or surface!=surface.strip()
                             or not isinstance(entry,dict) or entry.get('kind') not in allowed
@@ -264,6 +269,7 @@ def check(doc, root):
                     else:
                         interface_ids.add(surface)
                         world_sha=entry['world_sha256']
+                        reviewed_surfaces.add((surface,entry['kind'],world_sha))
                 if row["kind"] == "animation":
                     action = row.get("action_id")
                     actions = receipt.get("quality", {}).get("actions")
@@ -336,6 +342,8 @@ def check(doc, root):
                 except (ValueError, AttributeError, OSError): pass
             for reason in check_interface_review(root,row,last,doc.get('style_sha256'),world_sha):
                 bad(i,reason)
+    for surface,kind,_ in sorted(visible_surfaces-reviewed_surfaces):
+        bad('registry',f'{kind} {surface} lacks its own interface review')
     if (artists & visual_reviewers) or (seen_reviewers & (artists | visual_reviewers)):
         bad("registry","creator, visual reviewer and blind player roles must be separate")
     if design_reviewers & (artists | seen_reviewers):

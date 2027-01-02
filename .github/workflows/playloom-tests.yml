@@ -30,6 +30,6 @@ jobs:
           python3 -I -B tools/audit_forge.py
       - name: Run every approved test
         env:
-          PLAYLOOM_TEST_SOURCE_SHA256: 4c833e9367debb5e589bd8ade535004e8368b50fd4e68bcabe4c97eeeac95eab
-          PLAYLOOM_TEST_IDS_SHA256: 0806f233c63f424171f9ae255a0e131c7d8b55c59aa101fc629a1d8ee2978818
+          PLAYLOOM_TEST_SOURCE_SHA256: cca84343855b1115364cee42c508854cecbc104749761d1c1c47bdbd7e89557e
+          PLAYLOOM_TEST_IDS_SHA256: 81a5a4763a42c59af83ca581432bc41511ebb264027eeb8e2a328a8ad81a5d56
         run: python3 -I -B tools/test_playloom.py
