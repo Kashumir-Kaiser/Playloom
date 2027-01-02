@@ -27,3 +27,14 @@ The bridge processes existing inputs. It never requests paid inference. Supply t
 Omit map flags for a sprite-only build. Omit sprite flags for a background-only build. Use a new export directory each time. The bridge invokes upstream master approval, feet-aligned sheet processing, one shared sprite scale, strict frame QC and strict background conformance as applicable. Keep the full export with `forge.json`. Inspect `qc/frames-review.png` and the report. A warning needs a specific resolution verified at runtime. A failed or clipped export blocks delivery.
 
 Use the exported PNGs in the build. Preserve originals as import evidence if the engine repacks them. Keep authored collision, spawn, exits, occluders and walkable space separate from the painted background. Test navigation in the engine. Background conformance covers image size and crop. Author the playable level separately.
+
+## Layered scenes
+
+Read the pinned map references in `skills/generate2dmap/references/` inside the verified cache. Start with `layered-map-contract.md` and `prop-pack-contract.md`. For side views use `side-scroll-scenes.md` and `parallax-backgrounds.md`. An old partial cache needs a fresh installation directory.
+
+```sh
+python3 "$F" --home .playloom/forge layers --out qa/scene \
+  --parallax art/plan.json --bundle art/map.json
+```
+
+Use the applicable inputs. For 2D and HD-2D side views and every parallax world, submit `qa/scene/parallax.json` as `art.parallax`. Match layer IDs, images, order, viewport, camera limits and supported aspects to the build. When using a map bundle, supply the hashed source as `art.map_bundle` and `qa/scene/bundle.json` as `art.bundle_report`. Fix every failed check. Inspect supported viewports in game. These checks cover the file contract and camera envelope. [Inspect the finished composition](grounding.md) separately.

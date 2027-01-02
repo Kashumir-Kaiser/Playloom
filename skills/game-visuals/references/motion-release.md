@@ -1,6 +1,6 @@
 # Motion release
 
-Use this for every actor in every format. Preserve failed attempts. A single blocker stops release. Fix the source, recapture and restart with fresh reviewers. Never edit a rejection into a pass or keep polling reviewers on unchanged footage.
+Use this for every actor in every format. For horses, [inspect the measured stances](grounding.md#mounted-movement-in-every-format). A defect in a reviewer’s notes vetoes their overall pass. Preserve failed attempts. A single blocker stops release. Fix the source, recapture and restart with fresh reviewers. Never edit a rejection into a pass or keep polling reviewers on unchanged footage.
 
 ## Physical correctness
 

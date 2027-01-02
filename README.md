@@ -25,7 +25,7 @@ python3 -m pip install -r .playloom/forge/requirements.txt
 
 The [runtime checks](skills/game-visuals/references/runtime.md) require matched memory runs and per-frame character movement evidence in 2D, HD-2D, 2.5D and 3D. The bundled memory probe supports single-process Linux renderers. Recollect old evidence before comparing builds.
 
-[Physical correctness, reference comparison and blind perception](skills/game-visuals/references/motion-release.md) must each pass. [Animation checks](skills/game-visuals/references/actions.md) cover each actor from preparation through recovery. [Riding and free flight](skills/game-visuals/references/carriers.md) use the rider’s actual support. [Research notes](skills/game-visuals/references/motion-sources.md) explain the physics and the limits of the tests. The [assembly check](skills/game-visuals/references/assembly.md) tracks attachment corners through turns. Older actor previews need fresh design, draw and review records.
+[Physical correctness, reference comparison and blind perception](skills/game-visuals/references/motion-release.md) must each pass. [Animation checks](skills/game-visuals/references/actions.md) cover each actor from preparation through recovery. [Riding and free flight](skills/game-visuals/references/carriers.md) use the rider’s actual support. [Research notes](skills/game-visuals/references/motion-sources.md) explain the physics and the limits of the tests. The [assembly check](skills/game-visuals/references/assembly.md) tracks attachment corners through turns. [Grounding checks](skills/game-visuals/references/grounding.md) compare visible hooves against the road and test prop overlap by hiding individual layers.
 
 ## Start a new Codex session
 

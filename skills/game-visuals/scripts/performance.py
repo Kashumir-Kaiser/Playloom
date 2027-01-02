@@ -14,6 +14,7 @@ import gesture
 import flight
 import ride
 import equestrian
+import grounding
 from scene import need, read, specific
 
 COMBAT = ('sword','strike','hit')
@@ -268,7 +269,11 @@ def inspect(plan,art,data,files,bind,count,viewport):
             actions[spec['id']]=dict(actor=actor,kind=kind,frames=sorted(
                 {b[k] for k in ('start','load','contact','peak','cue','carrier_peak','end') if k in b}))
             if carrier(spec):
-                actions[spec['id']]['support']=carrier(spec)['kind']
+                action=actions[spec['id']]
+                action['support']=carrier(spec)['kind']
+                if action['support']=='horse':
+                    action['stances']=grounding.contacts(bind(art['clip']),bind(trace['ground_plate']),
+                                                         viewport,a,rows,h)
     for event,pair in events.items():
         paired(event,pair)
         first,second=pair
@@ -295,6 +300,9 @@ def review(actions, report):
              'blind action mismatch or unresolved movement issue')
         if 'support' in action:
             need(reads[index].get('support')==action['support'],'wrong riding or free-flight read')
+        if action.get('support')=='horse':
+            motion_review.horse_read(note)
+            motion_review.support_notes(reads[index]['observation'])
         for msg in (reads[index]['observation'],note['weight'],note['continuity']):
             need(specific(msg) and msg.strip().casefold() not in used,'missing or repeated movement observations')
             used.add(msg.strip().casefold())

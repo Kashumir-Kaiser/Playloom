@@ -7,6 +7,7 @@ import subprocess
 from pathlib import Path
 
 import assembly
+import grounding
 import performance
 import motion_review
 import memory_gate
@@ -24,7 +25,7 @@ LAYOUT = {'2d': ('sprite', 'layers'), '2.5d': ('sprite', 'mesh'),
           hd2d.PROFILE: ('sprite', 'layers'), '3d': ('mesh', 'mesh')}
 CHECKS = ('silhouette', 'style', 'perspective', 'occlusion', 'contact', 'motion',
           'readability', 'finish')
-ERRORS = (IndexError, ArithmeticError, KeyError, ValueError, TypeError, AttributeError, OSError, RuntimeError)
+ERRORS = (IndexError, ArithmeticError, KeyError, ValueError, TypeError, AttributeError, OSError, RuntimeError, subprocess.SubprocessError)
 
 
 def need(ok, reason):
@@ -275,6 +276,8 @@ def inspect(root, name, production=False, prepare=False):
     count, viewport = scene.media(local(root, art['clip']), files[art['clip']])
     need(data['samples'][0]['frame'] == 0 and data['samples'][-1]['frame'] < count,
          'camera samples must start at zero and exist in the clip')
+    if data['world']=='layers' and spec['view']!='screen':
+        warnings.extend(grounding.maps(art, spec, assets, viewport, bind))
     if landmarks:
         need(viewport == data['backdrop']['viewport_px'], 'camera viewport differs from video')
     criteria = CHECKS + (('background',) if landmarks else ())
@@ -308,6 +311,11 @@ def inspect(root, name, production=False, prepare=False):
                 need(art['traces'][take['hero']]==art['quality'],'use the inspected 3D rig trace')
         evidence['actions']=performance.inspect(plan,art,data,files,bind,count,viewport)
         evidence['assemblies'] = assembly.inspect(take,art,files,bind,count,viewport)
+        mounts = {s['mount'] for rig in take['actors'].values() for action in rig['actions']
+                  if (s := performance.carrier(action)) and 'mount' in s}
+        evidence['joins'] = grounding.inspect(art,plan,mounts,bind(art['clip']),viewport,visible,bind)
+        if evidence['joins'] or spec['format'] in ('2d','hd-2d'):
+            criteria += ('layer_order','prop_footing')
     if not production:
         memory = memory_gate.inspect(profile, local(root,art['clip']), files[art['clip']],
                                      memory_gate.revision(art,files), count, viewport)
@@ -342,6 +350,11 @@ def inspect(root, name, production=False, prepare=False):
          and min(seen) == min(sampled), 'review first, action and outcome samples')
     need(review.get('motion_frames')==[0,count-1] and all(type(i) is int for i in review['motion_frames']), 'review the full animation, including stop and recovery')
     if actors:
+        for stats in evidence['joins'].values():
+            need(all(s['frame'] in seen for s in stats), 'review all layer crossings')
+        if any(a.get('support')=='horse' for a in evidence['actions'].values()):
+            motion_review.support_notes(first['weakest_join'],review['notes']['contact'],
+                                        review['notes']['motion'])
         performance.review(evidence['actions'],review)
         assembly.review(evidence['assemblies'], review)
         director_path = local(root, art['motion_review'])

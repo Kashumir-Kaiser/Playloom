@@ -67,6 +67,15 @@ def spatial_lock(spec, book, resolve):
              'lock the motion rig for every format')
         if plan['motion']=='other':
             need(specific(plan.get('rig')), 'describe the non-biped rig')
+    if plan is not None:
+        joins = plan.get('joins',{})
+        clear = plan.get('clear_props',{})
+        need(isinstance(joins,dict) and isinstance(clear,dict) and not joins.keys() & clear.keys()
+             and all(specific(reason) for reason in clear.values()), 'lock the occlusion pairs')
+        for prop,join in joins.items():
+            ids = [prop,join['rear'],join['front']]
+            need(all(isinstance(k,str) and k.strip() for k in ids) and len(set(ids))==3
+                 and specific(join.get('footing')), 'specify the planes and prop footing')
     if fmt not in ('2.5d','3d'):
         return
     need(isinstance(plan,dict), 'lock the spatial art targets before building')
@@ -180,7 +189,7 @@ def inventory(art, data, landmarks, *, weightless=False):
         need({'actor','scenery'} <= set(roles.values()) and (weightless or 'surface' in roles.values()),
              'separate character, supporting surface and environment')
     finite = {k for k,r in roles.items() if r in ('surface','prop','scenery')}
-    if data['format'] == 'hd-2d':
+    if data['format'] in ('2d','hd-2d') and art['intent']['view']!='screen':
         layers = {name: item['layer'] for name,item in groups.items()}
         need(all(type(i) is int for i in layers.values()), 'log 2D draw order')
         rear = min(layers[k] for k,r in roles.items() if r == 'scenery')

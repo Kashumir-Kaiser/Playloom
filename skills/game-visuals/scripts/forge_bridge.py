@@ -10,7 +10,7 @@ import urllib.request
 from pathlib import Path
 
 LOCK = json.loads(Path(__file__).with_name('forge-lock.json').read_text(encoding='utf8'))
-DEFAULT = Path.home() / '.cache' / 'playloom' / LOCK['commit']
+DEFAULT = Path.home() / '.cache' / 'playloom' / LOCK['commit'] / 'layers-v1'
 
 
 def digest(path):
@@ -106,12 +106,35 @@ def build(args):
     print(receipt)
 
 
+def layers(args):
+    verify(args.home)
+    if not (args.parallax or args.bundle):
+        raise ValueError('supply a parallax plan or map bundle')
+    out = args.out.resolve()
+    out.mkdir(parents=True, exist_ok=False)
+    scripts = args.home.resolve()/'skills'/'generate2dmap'/'scripts'
+    for name, tool, flags in (
+            ('parallax','validate_parallax',['--strict-seams','--spec']),
+            ('bundle','map_bundle',['validate','--require-sha256','--bundle'])):
+        src = getattr(args,name)
+        if src:
+            report = out/(name+'.json')
+            subprocess.run([sys.executable,'-B',str(scripts/(tool+'.py')),*flags,
+                            str(src.resolve()),'--report',str(report)], cwd=out, check=True,
+                           timeout=180, stdout=subprocess.DEVNULL)
+            print(report)
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--home', type=Path, default=DEFAULT)
     commands = parser.add_subparsers(dest='command', required=True)
     commands.add_parser('install').add_argument('--from-checkout', type=Path)
     commands.add_parser('verify')
+    scene = commands.add_parser('layers')
+    scene.add_argument('--out', required=True, type=Path)
+    scene.add_argument('--parallax', type=Path)
+    scene.add_argument('--bundle', type=Path)
     b = commands.add_parser('build')
     b.add_argument('--out', required=True, type=Path)
     b.add_argument('--route', choices=('host_image','existing','api'), required=True)
@@ -127,7 +150,9 @@ def main():
     args = parser.parse_args()
     if args.command == 'install':
         install(args.home, args.from_checkout)
-    if args.command == 'build':
+    if args.command == 'layers':
+        layers(args)
+    elif args.command == 'build':
         build(args)
     else:
         verify(args.home)

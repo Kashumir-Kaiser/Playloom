@@ -42,6 +42,20 @@ button:is(:hover,:focus){outline:2px solid #fadb65}i{display:none;position:absol
                 index = probe['extreme']
                 label = f"{actor} · {part} on {probe['owner']}"
                 rows.setdefault(index, []).append((label, probe['landmarks']))
+        for prop, probes in result.get('quality',{}).get('joins',{}).items():
+            for probe in probes:
+                i = probe['frame']
+                for label, path in [('game',result['clip']),*probe['passes'].items()]:
+                    page.write(f'<figure><h2>{escape(prop)} · {i} · {escape(label)}</h2>')
+                    page.write(still(root/path,i if label=='game' else 0)+'</figure>')
+        for action, data in result.get('quality',{}).get('actions',{}).items():
+            shown = set()
+            for hoof,hit,low,end in data.get('stances',[]):
+                if hoof in shown:
+                    continue
+                shown.add(hoof)
+                for i,stage in ((hit,'landing'),(low,'load'),(end,'release')):
+                    rows.setdefault(i,[]).append((f'{action} · hoof {hoof} · {stage}',None))
         for index, draws in sorted(rows.items()):
             page.write(f'<figure><h2>Frame {index}</h2>')
             for j,(name,_) in enumerate(draws):
@@ -50,6 +64,8 @@ button:is(:hover,:focus){outline:2px solid #fadb65}i{display:none;position:absol
                 page.write(f'<button id="{key}">{escape(name)}</button>')
             page.write('<section>'+still(root/result['clip'], index))
             for j,(_,rect) in enumerate(draws):
+                if rect is None:
+                    continue
                 if isinstance(rect[0],list):
                     for x,y in rect:
                         page.write(f'<i class="{key}" style="left:{x*100}%;top:{y*100}%;'

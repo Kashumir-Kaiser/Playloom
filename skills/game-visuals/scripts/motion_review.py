@@ -27,6 +27,29 @@ def response(kind, rows, height):
     need(False, 'rigid carrier pose or snapped articulation')
 
 
+def support_notes(*notes):
+    """Reject an explicit defect even when the structured answer says clear."""
+    defect = (r'\b(?:floaty|weightless|skating|sliding|hovering|slipping|'
+              r'(?:hooves|hoof|feet|foot|shoes?)\s+(?:(?:still|slightly|seem to|appears? to)\s+)*'
+              r'(?:float|slide|hover|skate|slip)s?)\b')
+    for note in notes:
+        for clause in re.split(r'[.,;!?]|\b(?:but|yet|though)\b',note.lower()):
+            for match in re.finditer(defect,clause):
+                need(re.search(r'\b(?:no|never|without|not|zero) (?:\w+ ){0,3}$',clause[:match.start()]),
+                     'reported floating or sliding overrides approval')
+
+
+def horse_read(report):
+    """A general approval cannot waive an uncertain support or load read."""
+    checks = report.get('grounding')
+    need(isinstance(checks,dict) and set(checks)=={'placement','load','release','occlusion'}
+         and all(x=='clear' for x in checks.values()), 'uncertain foot contact, weight or layers')
+    support_notes(*(report[k] for k in ('weight','contact','continuity','weakest','outcome')
+                    if k in report))
+    # Explicit veto even if the overall score was manually marked pass.
+    need(report.get('grounding_defects')==[], 'visible ground contact defect')
+
+
 def verdict(report):
     need(report['status']=='pass' and report['blockers']==[], 'unresolved motion rejection')
 
@@ -71,6 +94,13 @@ def check(director, blind, actions, snapshot, clip_sha, count, participants):
              'unrecognized action or support')
         need(type(obs['frame']) is int and frames[0]<=obs['frame']<=frames[-1],
              'blind observation outside action')
+        if action.get('support')=='horse':
+            support_notes(blind['weakest'],blind['outcome'])
+            horse_read(obs)
+            horse_read(item)
+            station = item.get('stance')
+            need(isinstance(station,list) and all(type(v) is int for v in station)
+                 and station in action['stances'], 'review a measured landing, load and release')
         for field in ('weight','continuity'):
             note(obs[field])
         url=urlsplit(item['reference'])

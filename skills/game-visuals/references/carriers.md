@@ -2,6 +2,8 @@
 
 Measure contact in the frame that carries the actor. Keep world trajectories for mass and acceleration. Use unrounded simulation coordinates, seconds, Y up, a fixed physical scale and a nonrotating world basis. Do not bake camera sway into the rig. A support model can be the action's `kind` or accompany a strike, reaction, reach or gesture as `carrier`. For the latter include its own `reference` and mark a separate `carrier_peak` frame in the beat, even if both peaks coincide.
 
+For horses, [verify the visible shoe, load and release](grounding.md#mounted-movement-in-every-format).
+
 Every mounted action names `mount`, a distinct visible inventory ID for the support. Log the supporting geometry as a surface or prop according to its function. Keep the rider as the actor. Sample both at the support peak. Review the actual contact points and rider silhouette at gameplay speed and from a diagnostic side angle. In the first read record `support` equal to the support kind. Use the same model for a continuous ride across beats and check every seam.
 
 Example of an action with two independent timings.
